@@ -18,7 +18,7 @@ Use a Linux host with Bash, Docker Engine, the Docker Compose plugin, `curl`, `o
 3. Change into the installation directory and start the installed services. The default directory is `~/outbackserver-hosting`.
 
    ```bash
-   cd ~/outbackserver-hosting
+   cd ~/outbackserver-hosting-panel
    ./start.sh
    ```
 
@@ -88,10 +88,10 @@ From this repository’s folder in PowerShell, preview what will be published.
 To publish the source to GitHub, run `.\start.bat`, type `YES` when prompted, and leave the version blank. To publish the source and build an installer release, supply a version.
 
 ```powershell
-.\start.bat -Version 1.4.0
+.\start.bat -Version 1.4.1
 ```
 
-Use `-Component panel` or `-Component node` to release just one component. An empty-repository warning is expected on the first upload. The publisher skips local `.env` files, dependency caches, and hosting data. After GitHub Actions succeeds, the release contains `installer.sh`.
+Use `-Component panel` or `-Component node` to release just one component. If the requested release tags already exist, enter an unused version or press Enter to publish source only. An empty-repository warning is expected on the first upload. The publisher skips local `.env` files, dependency caches, and hosting data. After GitHub Actions succeeds, the release contains `installer.sh`.
 
 ### Deploy updates from the panel
 
