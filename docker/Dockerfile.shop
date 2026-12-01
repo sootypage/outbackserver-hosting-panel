@@ -1,0 +1,30 @@
+FROM node:24-bookworm-slim AS frontend
+RUN npm install --global pnpm@11.25.0
+WORKDIR /src/frontend
+COPY frontend/ ./
+COPY backend-extensions/ /src/backend-extensions/
+RUN pnpm install --frozen-lockfile
+RUN pnpm build:ci
+
+FROM ghcr.io/calagopus/wings:nightly AS wings
+FROM ghcr.io/calagopus/kopia:latest AS kopia
+
+FROM rust:1.100-trixie AS backend
+RUN apt-get update && apt-get install -y --no-install-recommends cmake clang nasm pkg-config libssl-dev
+WORKDIR /src
+COPY . .
+COPY --from=frontend /src/frontend/dist ./frontend/dist
+COPY --from=wings /usr/bin/calagopus-wings /tmp/calagopus-wings
+ENV SQLX_OFFLINE=true
+ENV CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=8
+RUN WINGS_RELEASE=nightly WINGS_BINARY_PATH=/tmp/calagopus-wings cargo build --release --locked -p panel-rs-aio
+
+FROM debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates libssl3t64 coreutils curl btrfs-progs xfsprogs restic nftables conntrack \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=kopia /usr/local/bin/kopia /usr/bin/kopia
+COPY --from=backend /src/target/release/panel-rs-aio /usr/bin/panel-rs
+RUN ln -s /usr/bin/panel-rs /usr/local/bin/calagopus-panel
+ENV OCI_CONTAINER=official-aio
+ENTRYPOINT ["/usr/bin/panel-rs"]

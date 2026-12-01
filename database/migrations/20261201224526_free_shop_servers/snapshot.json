@@ -1,0 +1,38 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "ddf1716b-7edf-4774-b53b-935c7cabeb0d",
+  "prevIds": [
+    "e5e9dc48-525c-4f7c-a5ca-628963a853af"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "billing_services",
+        "paid_until"
+      ],
+      "writes": [
+        "s|colprop|public.billing_services.paid_until.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.billing_services",
+        "n|sch|public",
+        "n|col|public.billing_services.paid_until"
+      ],
+      "sqlHash": "39f0a0495160d1ef"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"billing_services\",\"paid_until\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

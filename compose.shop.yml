@@ -1,0 +1,20 @@
+services:
+  web:
+    image: calagopus-panel-shop:local
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.shop
+    environment:
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?Set APP_ENCRYPTION_KEY to your panel encryption key}
+      AIO_BASE_WINGS_CONFIGURATION: /etc/calagopus-wings/config.yml
+      SHOP_STRIPE_SECRET_KEY: ${SHOP_STRIPE_SECRET_KEY:-}
+      OUTBACK_RELEASE_REPOSITORY: ${OUTBACK_RELEASE_REPOSITORY:-sootypage/outbackserver-hosting-panel}
+      OUTBACK_UPDATER_TOKENS: ${OUTBACK_UPDATER_TOKENS:-}
+    volumes: !override
+      - ./data:/var/lib/calagopus
+      - ./logs:/var/log/calagopus
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/docker/containers/:/var/lib/docker/containers/
+      - /etc/calagopus-wings/:/etc/calagopus-wings/
+      - /var/lib/calagopus-wings/:/var/lib/calagopus-wings/
+      - /var/log/calagopus-wings/:/var/log/calagopus-wings/

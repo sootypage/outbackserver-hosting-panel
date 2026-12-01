@@ -1,0 +1,1 @@
+ALTER TABLE "nodes" ADD COLUMN "public_status_enabled" boolean DEFAULT false NOT NULL;

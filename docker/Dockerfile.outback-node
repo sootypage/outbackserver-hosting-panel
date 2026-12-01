@@ -1,0 +1,3 @@
+ARG WINGS_BASE_IMAGE=docker.io/calagopus/wings:latest
+FROM ${WINGS_BASE_IMAGE}
+LABEL org.opencontainers.image.title="OutbackServer Hosting Node"

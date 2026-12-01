@@ -1,0 +1,46 @@
+import { ContainerRegistry, Registry } from 'shared';
+import { ContextMenuRegistry } from 'shared/src/registries/slices/contextMenu';
+import { z } from 'zod';
+import type { Props as SubContainerProps } from '@/elements/containers/AdminSubContentContainer.tsx';
+import { adminEggSchema } from '@/lib/schemas/admin/eggs';
+import { adminMountSchema } from '@/lib/schemas/admin/mounts';
+
+type PageProps = { mount: z.infer<typeof adminMountSchema> };
+
+export class EggsRegistry implements Registry {
+  public mergeFrom(other: this): this {
+    this.subContainer.mergeFrom(other.subContainer);
+    this.contextMenu.mergeFrom(other.contextMenu);
+
+    return this;
+  }
+
+  /** @since 1.1.1 */
+  public subContainer: ContainerRegistry<SubContainerProps<PageProps>, PageProps> = new ContainerRegistry();
+  /** @since 1.1.1 */
+  public contextMenu: ContextMenuRegistry<{
+    mount: z.infer<typeof adminMountSchema>;
+    egg: z.infer<typeof adminEggSchema>;
+  }> = new ContextMenuRegistry();
+
+  /** @since 1.1.1 */
+  public enterSubContainer(
+    callback: (registry: ContainerRegistry<SubContainerProps<PageProps>, PageProps>) => unknown,
+  ): this {
+    callback(this.subContainer);
+    return this;
+  }
+
+  /** @since 1.1.1 */
+  public enterContextMenu(
+    callback: (
+      registry: ContextMenuRegistry<{
+        mount: z.infer<typeof adminMountSchema>;
+        egg: z.infer<typeof adminEggSchema>;
+      }>,
+    ) => unknown,
+  ): this {
+    callback(this.contextMenu);
+    return this;
+  }
+}

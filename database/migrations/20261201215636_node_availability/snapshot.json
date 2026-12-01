@@ -1,0 +1,354 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "0cd9d554-d78f-47fa-b9a7-f14ef2a081b6",
+  "prevIds": [
+    "98e56555-c25d-482a-b473-53955a39a987"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "node_availability_days"
+      ],
+      "writes": [
+        "s|tbl|public.node_availability_days",
+        "n|tbl|public.node_availability_days",
+        "e|tbl|public.node_availability_days",
+        "n|rel|public.node_availability_days",
+        "n|type|public.node_availability_days",
+        "n|rel|public.node_availability_days_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "node_availability"
+      ],
+      "writes": [
+        "s|tbl|public.node_availability",
+        "n|tbl|public.node_availability",
+        "e|tbl|public.node_availability",
+        "n|rel|public.node_availability",
+        "n|type|public.node_availability",
+        "n|rel|public.node_availability_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "node_availability_days",
+        "node_availability_days_day_idx"
+      ],
+      "writes": [
+        "s|idx|public.node_availability_days_day_idx",
+        "n|idx|public.node_availability_days_day_idx",
+        "e|idx|public.node_availability_days_day_idx",
+        "n|rel|public.node_availability_days_day_idx"
+      ],
+      "reads": [
+        "n|tbl|public.node_availability_days",
+        "n|sch|public",
+        "n|col|public.node_availability_days.day"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "node_availability_days"
+      ],
+      "writes": [
+        "s|fk|public.node_availability_days.node_availability_days_node_uuid_nodes_uuid_fkey",
+        "n|fk|public.node_availability_days.node_availability_days_node_uuid_nodes_uuid_fkey",
+        "e|fk|public.node_availability_days.node_availability_days_node_uuid_nodes_uuid_fkey",
+        "n|con|public.node_availability_days.node_availability_days_node_uuid_nodes_uuid_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.node_availability_days",
+        "n|sch|public",
+        "n|tbl|public.nodes",
+        "n|sch|public",
+        "n|col|public.node_availability_days.node_uuid",
+        "n|col|public.nodes.uuid",
+        "e|uniqueness|public.nodes.uuid"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "node_availability"
+      ],
+      "writes": [
+        "s|fk|public.node_availability.node_availability_node_uuid_nodes_uuid_fkey",
+        "n|fk|public.node_availability.node_availability_node_uuid_nodes_uuid_fkey",
+        "e|fk|public.node_availability.node_availability_node_uuid_nodes_uuid_fkey",
+        "n|con|public.node_availability.node_availability_node_uuid_nodes_uuid_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.node_availability",
+        "n|sch|public",
+        "n|tbl|public.nodes",
+        "n|sch|public",
+        "n|col|public.node_availability.node_uuid",
+        "n|col|public.nodes.uuid",
+        "e|uniqueness|public.nodes.uuid"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "node_availability_days",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "node_availability",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_availability_days",
+        "name": "node_uuid",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_availability_days",
+        "name": "day",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_availability_days",
+        "name": "online",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_availability_days",
+        "name": "offline",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_availability_days",
+        "name": "maintenance",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_availability",
+        "name": "node_uuid",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_availability",
+        "name": "checked_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_availability",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_availability_days",
+        "name": "node_availability_days_day_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "day",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_availability_days",
+        "name": "node_availability_days_node_uuid_nodes_uuid_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "node_uuid"
+        ],
+        "schemaTo": "public",
+        "tableTo": "nodes",
+        "columnsTo": [
+          "uuid"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_availability",
+        "name": "node_availability_node_uuid_nodes_uuid_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "node_uuid"
+        ],
+        "schemaTo": "public",
+        "tableTo": "nodes",
+        "columnsTo": [
+          "uuid"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_availability_days",
+        "name": "node_availability_days_pkey",
+        "columns": [
+          "node_uuid",
+          "day"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_availability",
+        "name": "node_availability_pkey",
+        "columns": [
+          "node_uuid"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

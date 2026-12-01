@@ -1,0 +1,63 @@
+services:
+  web:
+    image: ${OUTBACK_PANEL_IMAGE:-outbackserver-panel:local}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://panel:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db/panel
+      DATABASE_MIGRATE: "true"
+      REDIS_URL: redis://cache
+      PORT: "8000"
+      OUTBACK_PANEL_URL: ${OUTBACK_PANEL_URL:?Set OUTBACK_PANEL_URL in .env}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?Set APP_ENCRYPTION_KEY in .env}
+      APP_PRIMARY: "true"
+      APP_ENABLE_WINGS_PROXY: "true"
+      APP_LOG_DIRECTORY: /var/log/outbackserver
+      SHOP_STRIPE_SECRET_KEY: ${SHOP_STRIPE_SECRET_KEY:-}
+      OUTBACK_RELEASE_REPOSITORY: ${OUTBACK_RELEASE_REPOSITORY:-sootypage/outbackserver-hosting-panel}
+      OUTBACK_UPDATER_TOKENS: ${OUTBACK_UPDATER_TOKENS:-}
+    volumes:
+      - ./panel-data:/var/lib/calagopus
+      - ./panel-logs:/var/log/outbackserver
+    ports:
+      - "${OUTBACK_PANEL_BIND:-0.0.0.0}:${OUTBACK_PANEL_PORT:-8000}:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_started
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: panel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: panel
+    volumes:
+      - ./postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "panel", "-d", "panel"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  cache:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    volumes:
+      - ./cache-data:/data
+  proxy:
+    image: caddy:2-alpine
+    profiles: ["domain"]
+    restart: unless-stopped
+    environment:
+      OUTBACK_DOMAIN: ${OUTBACK_DOMAIN:-localhost}
+    command: ["caddy", "reverse-proxy", "--from", "${OUTBACK_DOMAIN:-localhost}", "--to", "web:8000"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy-data:/data
+      - ./caddy-config:/config
+    depends_on:
+      - web

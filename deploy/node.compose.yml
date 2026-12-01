@@ -1,0 +1,23 @@
+services:
+  node:
+    image: ${OUTBACK_NODE_IMAGE:-docker.io/calagopus/wings:latest}
+    restart: unless-stopped
+    hostname: ${OUTBACK_NODE_NAME:-outback-node}
+    pid: host
+    cgroup: host
+    environment:
+      TZ: ${OUTBACK_NODE_TIMEZONE:-UTC}
+      WINGS_UID: ${OUTBACK_NODE_UID:-988}
+      WINGS_GID: ${OUTBACK_NODE_GID:-988}
+      WINGS_USERNAME: ${OUTBACK_NODE_USER:-outback}
+      CALAGOPUS_API_PORT: ${OUTBACK_NODE_API_PORT:-8080}
+      CALAGOPUS_SYSTEM_SFTP_BIND_PORT: ${OUTBACK_NODE_SFTP_PORT:-2022}
+    ports:
+      - "${OUTBACK_NODE_API_PORT:-8080}:${OUTBACK_NODE_API_PORT:-8080}"
+      - "${OUTBACK_NODE_SFTP_PORT:-2022}:${OUTBACK_NODE_SFTP_PORT:-2022}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/docker/containers:/var/lib/docker/containers
+      - ./node-config:/etc/calagopus-wings
+      - ./node-logs:/var/log/calagopus-wings
+      - /var/lib/calagopus-wings:/var/lib/calagopus-wings

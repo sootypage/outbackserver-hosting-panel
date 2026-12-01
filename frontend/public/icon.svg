@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="OutbackServer Hosting">
+  <rect width="512" height="512" rx="104" fill="#18242b"/>
+  <circle cx="364" cy="116" r="36" fill="#f9b774"/>
+  <path d="M62 375 212 131l94 154 43-71 101 161Z" fill="#ef8b52"/>
+  <path d="m119 375 93-152 95 152Z" fill="#f9b774"/>
+  <rect x="62" y="402" width="388" height="20" rx="10" fill="#89cdb8"/>
+</svg>

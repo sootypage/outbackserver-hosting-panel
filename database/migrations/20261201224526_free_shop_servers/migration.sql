@@ -1,0 +1,1 @@
+ALTER TABLE "billing_services" ALTER COLUMN "paid_until" DROP NOT NULL;

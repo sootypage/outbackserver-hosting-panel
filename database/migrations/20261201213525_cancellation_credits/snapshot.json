@@ -1,0 +1,330 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "98e56555-c25d-482a-b473-53955a39a987",
+  "prevIds": [
+    "2456ef2e-df6d-4ee1-9e57-2973229bf729"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "billing_paid_terms"
+      ],
+      "writes": [
+        "s|tbl|public.billing_paid_terms",
+        "n|tbl|public.billing_paid_terms",
+        "e|tbl|public.billing_paid_terms",
+        "n|rel|public.billing_paid_terms",
+        "n|type|public.billing_paid_terms",
+        "n|rel|public.billing_paid_terms_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "billing_services",
+        "cancel_requested_at"
+      ],
+      "writes": [
+        "s|col|public.billing_services.cancel_requested_at",
+        "n|col|public.billing_services.cancel_requested_at",
+        "e|col|public.billing_services.cancel_requested_at"
+      ],
+      "reads": [
+        "n|tbl|public.billing_services",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "billing_paid_terms",
+        "billing_paid_terms_service_idx"
+      ],
+      "writes": [
+        "s|idx|public.billing_paid_terms_service_idx",
+        "n|idx|public.billing_paid_terms_service_idx",
+        "e|idx|public.billing_paid_terms_service_idx",
+        "n|rel|public.billing_paid_terms_service_idx"
+      ],
+      "reads": [
+        "n|tbl|public.billing_paid_terms",
+        "n|sch|public",
+        "n|col|public.billing_paid_terms.service_uuid"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "billing_paid_terms"
+      ],
+      "writes": [
+        "s|fk|public.billing_paid_terms.billing_paid_terms_order_uuid_shop_orders_uuid_fkey",
+        "n|fk|public.billing_paid_terms.billing_paid_terms_order_uuid_shop_orders_uuid_fkey",
+        "e|fk|public.billing_paid_terms.billing_paid_terms_order_uuid_shop_orders_uuid_fkey",
+        "n|con|public.billing_paid_terms.billing_paid_terms_order_uuid_shop_orders_uuid_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.billing_paid_terms",
+        "n|sch|public",
+        "n|tbl|public.shop_orders",
+        "n|sch|public",
+        "n|col|public.billing_paid_terms.order_uuid",
+        "n|col|public.shop_orders.uuid",
+        "e|uniqueness|public.shop_orders.uuid"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "billing_paid_terms"
+      ],
+      "writes": [
+        "s|fk|public.billing_paid_terms.billing_paid_terms_service_uuid_billing_services_uuid_fkey",
+        "n|fk|public.billing_paid_terms.billing_paid_terms_service_uuid_billing_services_uuid_fkey",
+        "e|fk|public.billing_paid_terms.billing_paid_terms_service_uuid_billing_services_uuid_fkey",
+        "n|con|public.billing_paid_terms.billing_paid_terms_service_uuid_billing_services_uuid_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.billing_paid_terms",
+        "n|sch|public",
+        "n|tbl|public.billing_services",
+        "n|sch|public",
+        "n|col|public.billing_paid_terms.service_uuid",
+        "n|col|public.billing_services.uuid",
+        "e|uniqueness|public.billing_services.uuid"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "billing_paid_terms",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "billing_paid_terms",
+        "name": "order_uuid",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "billing_paid_terms",
+        "name": "service_uuid",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "billing_paid_terms",
+        "name": "starts_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "billing_paid_terms",
+        "name": "ends_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "billing_paid_terms",
+        "name": "aud_amount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "billing_paid_terms",
+        "name": "credited",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "billing_paid_terms",
+        "name": "closed",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "billing_services",
+        "name": "cancel_requested_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "billing_paid_terms",
+        "name": "billing_paid_terms_service_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "service_uuid",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "billing_paid_terms",
+        "name": "billing_paid_terms_order_uuid_shop_orders_uuid_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "order_uuid"
+        ],
+        "schemaTo": "public",
+        "tableTo": "shop_orders",
+        "columnsTo": [
+          "uuid"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "billing_paid_terms",
+        "name": "billing_paid_terms_service_uuid_billing_services_uuid_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "service_uuid"
+        ],
+        "schemaTo": "public",
+        "tableTo": "billing_services",
+        "columnsTo": [
+          "uuid"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "billing_paid_terms",
+        "name": "billing_paid_terms_pkey",
+        "columns": [
+          "order_uuid"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

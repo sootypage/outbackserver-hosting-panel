@@ -1,0 +1,153 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "a0901477-7cd4-4e3d-ae3e-0105f1334b1b",
+  "prevIds": [
+    "9c8faf71-3717-4472-995d-6d0cd800bbb8"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "nodes",
+        "hosting_kind"
+      ],
+      "writes": [
+        "s|col|public.nodes.hosting_kind",
+        "n|col|public.nodes.hosting_kind",
+        "e|col|public.nodes.hosting_kind"
+      ],
+      "reads": [
+        "n|tbl|public.nodes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "nodes",
+        "server_hostname"
+      ],
+      "writes": [
+        "s|col|public.nodes.server_hostname",
+        "n|col|public.nodes.server_hostname",
+        "e|col|public.nodes.server_hostname"
+      ],
+      "reads": [
+        "n|tbl|public.nodes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "nodes",
+        "nodes_server_hostname_idx"
+      ],
+      "writes": [
+        "s|idx|public.nodes_server_hostname_idx",
+        "n|idx|public.nodes_server_hostname_idx",
+        "e|idx|public.nodes_server_hostname_idx",
+        "n|rel|public.nodes_server_hostname_idx"
+      ],
+      "reads": [
+        "n|tbl|public.nodes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "nodes"
+      ],
+      "writes": [
+        "s|ck|public.nodes.nodes_hosting_kind_check",
+        "n|ck|public.nodes.nodes_hosting_kind_check",
+        "e|ck|public.nodes.nodes_hosting_kind_check",
+        "n|con|public.nodes.nodes_hosting_kind_check"
+      ],
+      "reads": [
+        "n|tbl|public.nodes",
+        "n|sch|public",
+        "n|col|public.nodes.hosting_kind"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "nodes",
+        "name": "hosting_kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'everything'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "nodes",
+        "name": "server_hostname",
+        "type": "varchar(253)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "nodes",
+        "name": "nodes_server_hostname_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "lower(\"server_hostname\")",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "nodes",
+        "name": "nodes_hosting_kind_check",
+        "value": "\"hosting_kind\" IN ('everything', 'game_servers', 'website_bots', 'databases')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

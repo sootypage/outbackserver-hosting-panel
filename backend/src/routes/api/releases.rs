@@ -1,0 +1,287 @@
+use axum::{
+    extract::Path,
+    http::{HeaderMap, StatusCode},
+    routing::{get, post},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use shared::{
+    GetState, Payload, State, hosting_releases,
+    models::{
+        ByUuid,
+        database_agent_host::DatabaseAgentHost,
+        node::Node,
+        user::{GetAuthMethod, GetPermissionManager, GetUserImpersonator},
+    },
+    response::{ApiResponse, ApiResponseResult},
+};
+use utoipa_axum::router::OpenApiRouter;
+use uuid::Uuid;
+
+#[derive(Serialize, sqlx::FromRow)]
+struct Job {
+    uuid: Uuid,
+    target: String,
+    tag: String,
+    image: String,
+    status: String,
+}
+
+fn error(status: StatusCode, message: &str) -> ApiResponse {
+    ApiResponse::error(message).with_status(status)
+}
+
+fn component(target: &str) -> Option<&'static str> {
+    if target == "panel" {
+        return Some("panel");
+    }
+    let (kind, id) = target.split_once(':')?;
+    Uuid::parse_str(id).ok()?;
+    match kind {
+        "node" => Some("wings"),
+        "db-agent" => Some("db-agent"),
+        _ => None,
+    }
+}
+
+fn parse_version(component: &str, value: &str) -> Option<semver::Version> {
+    let value = value
+        .strip_prefix(&format!("{component}-v"))
+        .unwrap_or(value);
+    value
+        .trim_start_matches('v')
+        .parse::<shared::updates::ParsedVersionInformation>()
+        .ok()
+        .map(|parsed| parsed.version)
+}
+
+async fn report(state: &State, force: bool) -> ApiResponseResult {
+    let releases = hosting_releases::latest(state, force).await.map_err(|_| {
+        error(
+            StatusCode::BAD_GATEWAY,
+            "Could not read releases from the configured GitHub repository.",
+        )
+    })?;
+    let pool = state.database.write();
+    let nodes: Vec<(Uuid, String)> = sqlx::query_as("SELECT uuid,name FROM nodes ORDER BY name")
+        .fetch_all(pool)
+        .await?;
+    let agents: Vec<(Uuid, String)> =
+        sqlx::query_as("SELECT uuid,name FROM database_agent_hosts ORDER BY name")
+            .fetch_all(pool)
+            .await?;
+    let jobs:Vec<Job>=sqlx::query_as("SELECT DISTINCT ON (target) uuid,target,tag,image,status FROM hosting_release_jobs ORDER BY target,created DESC")
+        .fetch_all(pool).await?;
+    let installed:Vec<(String,String)>=sqlx::query_as("SELECT DISTINCT ON (target) target,tag FROM hosting_release_jobs WHERE status='applied' ORDER BY target,updated DESC")
+        .fetch_all(pool).await?;
+    let panel_version = state.version.to_string();
+    let targets=std::iter::once(("panel".to_owned(),"Panel".to_owned()))
+        .chain(nodes.into_iter().map(|(id,name)|(format!("node:{id}"),name)))
+        .chain(agents.into_iter().map(|(id,name)|(format!("db-agent:{id}"),name)))
+        .map(|(target,name)|{
+            let kind=component(&target).unwrap_or("panel");
+            let current=installed.iter().find_map(|(key,tag)|(key==&target).then_some(tag.as_str()))
+                .or_else(|| (kind=="panel").then_some(panel_version.as_str()));
+            let current_version=current.and_then(|value|parse_version(kind,value));
+            let update=releases.get(kind).filter(|release|current_version.as_ref().is_none_or(|version| version<&release.version));
+            json!({"target":target,"name":name,"component":kind,"current":current,"release":update,
+                "runner_configured":hosting_releases::runner_token(&target).is_some(),"job":jobs.iter().find(|job|job.target==target)})
+        }).collect::<Vec<_>>();
+    ApiResponse::new_serialized(
+        json!({"repository":hosting_releases::repository(),"targets":targets}),
+    )
+    .ok()
+}
+
+async fn list(state: GetState, permissions: GetPermissionManager) -> ApiResponseResult {
+    permissions.has_admin_permission("stats.read")?;
+    report(&state, false).await
+}
+
+async fn recheck(
+    state: GetState,
+    permissions: GetPermissionManager,
+    auth: GetAuthMethod,
+    impersonator: GetUserImpersonator,
+) -> ApiResponseResult {
+    permissions.has_admin_permission("settings.update")?;
+    super::shop::interactive(auth, impersonator)?;
+    report(&state, true).await
+}
+
+#[derive(Deserialize)]
+struct Install {
+    target: String,
+    tag: String,
+}
+
+async fn queue(
+    state: GetState,
+    permissions: GetPermissionManager,
+    auth: GetAuthMethod,
+    impersonator: GetUserImpersonator,
+    Payload(data): Payload<Install>,
+) -> ApiResponseResult {
+    permissions.has_admin_permission("settings.update")?;
+    super::shop::interactive(auth, impersonator)?;
+    let invalid = || error(StatusCode::BAD_REQUEST, "Select a valid update target.");
+    let kind = component(&data.target).ok_or_else(invalid)?;
+    let mut current = None;
+    if let Some((_, id)) = data.target.split_once(':') {
+        let id = Uuid::parse_str(id).map_err(|_| invalid())?;
+        if kind == "wings" {
+            permissions.has_admin_permission("nodes.upgrade")?;
+            let node = Node::by_uuid_optional(&state.database, id)
+                .await?
+                .ok_or_else(invalid)?;
+            let result = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+                Ok::<_, anyhow::Error>(
+                    node.api_client(&state.database)
+                        .await?
+                        .get_system_overview()
+                        .await?,
+                )
+            })
+            .await;
+            if let Ok(Ok(overview)) = result {
+                current = parse_version(kind, &overview.version);
+            }
+        } else {
+            permissions.has_admin_permission("database-agent-hosts.upgrade")?;
+            let agent = DatabaseAgentHost::by_uuid_optional(&state.database, id)
+                .await?
+                .ok_or_else(invalid)?;
+            let result = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+                Ok::<_, anyhow::Error>(
+                    agent
+                        .api_client(&state.database)
+                        .await?
+                        .get_system_overview()
+                        .await?,
+                )
+            })
+            .await;
+            if let Ok(Ok(overview)) = result {
+                current = parse_version(kind, &overview.version);
+            }
+        }
+    } else {
+        current = parse_version(kind, &state.version.to_string());
+    }
+    if hosting_releases::runner_token(&data.target).is_none() {
+        return Err(error(
+            StatusCode::CONFLICT,
+            "Configure a Docker update runner for this target first.",
+        ));
+    }
+    let releases = hosting_releases::latest(&state, false).await?;
+    let release = releases
+        .get(kind)
+        .filter(|item| item.tag == data.tag)
+        .ok_or_else(|| {
+            error(
+                StatusCode::CONFLICT,
+                "This release is no longer available. Check again.",
+            )
+        })?;
+    let installed: Option<String> = sqlx::query_scalar(
+        "SELECT tag FROM hosting_release_jobs WHERE target=$1 AND status='applied' ORDER BY updated DESC LIMIT 1",
+    ).bind(&data.target).fetch_optional(state.database.write()).await?;
+    if current
+        .into_iter()
+        .chain(
+            installed
+                .as_deref()
+                .and_then(|tag| parse_version(kind, tag)),
+        )
+        .any(|version| version >= release.version)
+    {
+        return Err(error(
+            StatusCode::CONFLICT,
+            "The selected release is already installed or older than the installed version.",
+        ));
+    }
+    let result = sqlx::query(
+        "INSERT INTO hosting_release_jobs (uuid,target,tag,image,status)
+        VALUES ($1,$2,$3,$4,'queued') ON CONFLICT DO NOTHING",
+    )
+    .bind(Uuid::new_v4())
+    .bind(data.target)
+    .bind(&release.tag)
+    .bind(&release.image)
+    .execute(state.database.write())
+    .await?;
+    if result.rows_affected() != 1 {
+        return Err(error(
+            StatusCode::CONFLICT,
+            "An update is already queued for this target.",
+        ));
+    }
+    ApiResponse::new_serialized(json!({})).ok()
+}
+
+fn authenticate(headers: &HeaderMap, target: &str) -> Result<(), ApiResponse> {
+    let token = headers
+        .get("authorization")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "));
+    if component(target).is_none()
+        || !token.is_some_and(|token| hosting_releases::runner_token_matches(target, token))
+    {
+        return Err(error(
+            StatusCode::UNAUTHORIZED,
+            "Invalid update runner credentials.",
+        ));
+    }
+    Ok(())
+}
+
+async fn claim(
+    state: GetState,
+    Path(target): Path<String>,
+    headers: HeaderMap,
+) -> ApiResponseResult {
+    authenticate(&headers, &target)?;
+    let job: Option<Job> = sqlx::query_as(
+        "UPDATE hosting_release_jobs SET status='running',updated=now() WHERE uuid=(
+         SELECT uuid FROM hosting_release_jobs WHERE target=$1 AND (status='queued'
+           OR (status='running' AND updated < now()-interval '15 minutes'))
+         ORDER BY created LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING uuid,target,tag,image,status",
+    )
+    .bind(target)
+    .fetch_optional(state.database.write())
+    .await?;
+    ApiResponse::new_serialized(json!({"job":job})).ok()
+}
+
+#[derive(Deserialize)]
+struct ResultReport {
+    applied: bool,
+}
+
+async fn complete(
+    state: GetState,
+    Path((target, id)): Path<(String, Uuid)>,
+    headers: HeaderMap,
+    Payload(result): Payload<ResultReport>,
+) -> ApiResponseResult {
+    authenticate(&headers, &target)?;
+    let status = if result.applied { "applied" } else { "failed" };
+    sqlx::query("UPDATE hosting_release_jobs SET status=$3,updated=now() WHERE uuid=$1 AND target=$2 AND status='running'")
+        .bind(id).bind(target).bind(status).execute(state.database.write()).await?;
+    ApiResponse::new_serialized(json!({})).ok()
+}
+
+pub(super) fn admin_router(state: &State) -> OpenApiRouter<State> {
+    OpenApiRouter::new()
+        .route("/", get(list))
+        .route("/check", post(recheck))
+        .route("/install", post(queue))
+        .with_state(state.clone())
+}
+pub(super) fn runner_router(state: &State) -> OpenApiRouter<State> {
+    OpenApiRouter::new()
+        .route("/{target}", post(claim))
+        .route("/{target}/{id}", post(complete))
+        .with_state(state.clone())
+}

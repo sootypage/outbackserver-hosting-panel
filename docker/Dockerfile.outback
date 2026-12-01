@@ -1,0 +1,22 @@
+FROM node:24-bookworm-slim AS frontend
+RUN npm install --global pnpm@11.25.0
+WORKDIR /src/frontend
+COPY frontend/ ./
+COPY backend-extensions/ /src/backend-extensions/
+RUN pnpm install --frozen-lockfile
+RUN pnpm build:ci
+
+FROM rust:1.100-trixie AS backend
+RUN apt-get update && apt-get install -y --no-install-recommends cmake clang nasm pkg-config libssl-dev
+WORKDIR /src
+COPY . .
+COPY --from=frontend /src/frontend/dist ./frontend/dist
+ENV SQLX_OFFLINE=true
+ENV CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=8
+RUN cargo build --release --locked -p panel-rs
+
+FROM debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libssl3t64 curl && rm -rf /var/lib/apt/lists/*
+COPY --from=backend /src/target/release/panel-rs /usr/bin/outbackserver-panel
+ENV OCI_CONTAINER=official
+ENTRYPOINT ["/usr/bin/outbackserver-panel"]
