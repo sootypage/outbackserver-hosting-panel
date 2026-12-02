@@ -1,0 +1,492 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "ddc3d523-395e-43c0-a452-a5865e143da9",
+  "prevIds": [
+    "0a8b9e7f-d14c-4770-a676-cc4a7a964032"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "server_database_links"
+      ],
+      "writes": [
+        "s|tbl|public.server_database_links",
+        "n|tbl|public.server_database_links",
+        "e|tbl|public.server_database_links",
+        "n|rel|public.server_database_links",
+        "n|type|public.server_database_links",
+        "n|rel|public.server_database_links_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "dns_settings"
+      ],
+      "writes": [
+        "s|ck|public.dns_settings.dns_settings_singleton",
+        "n|ck|public.dns_settings.dns_settings_singleton",
+        "e|ck|public.dns_settings.dns_settings_singleton",
+        "n|con|public.dns_settings.dns_settings_singleton"
+      ],
+      "reads": [
+        "n|tbl|public.dns_settings",
+        "n|sch|public",
+        "e|col|public.dns_settings.id"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "server_domains",
+        "dns_zone_id"
+      ],
+      "writes": [
+        "s|col|public.server_domains.dns_zone_id",
+        "n|col|public.server_domains.dns_zone_id",
+        "e|col|public.server_domains.dns_zone_id"
+      ],
+      "reads": [
+        "n|tbl|public.server_domains",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "dns_settings",
+        "id"
+      ],
+      "writes": [
+        "s|col|public.dns_settings.id",
+        "n|col|public.dns_settings.id",
+        "e|col|public.dns_settings.id"
+      ],
+      "reads": [
+        "n|tbl|public.dns_settings",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_pk",
+      "statementTarget": [
+        "table",
+        "public",
+        "dns_settings"
+      ],
+      "writes": [
+        "s|pk|public.dns_settings"
+      ],
+      "reads": [
+        "n|tbl|public.dns_settings",
+        "n|sch|public",
+        "n|col|public.dns_settings.zone_id"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.dns_settings.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "dns_settings",
+        "dns_settings_suffix_idx"
+      ],
+      "writes": [
+        "s|idx|public.dns_settings_suffix_idx",
+        "n|idx|public.dns_settings_suffix_idx",
+        "e|idx|public.dns_settings_suffix_idx",
+        "n|rel|public.dns_settings_suffix_idx"
+      ],
+      "reads": [
+        "n|tbl|public.dns_settings",
+        "n|sch|public",
+        "n|col|public.dns_settings.suffix"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "server_database_links",
+        "server_database_links_managed_idx"
+      ],
+      "writes": [
+        "s|idx|public.server_database_links_managed_idx",
+        "n|idx|public.server_database_links_managed_idx",
+        "e|idx|public.server_database_links_managed_idx",
+        "n|rel|public.server_database_links_managed_idx"
+      ],
+      "reads": [
+        "n|tbl|public.server_database_links",
+        "n|sch|public",
+        "n|col|public.server_database_links.server_uuid",
+        "n|col|public.server_database_links.database_uuid"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "server_database_links"
+      ],
+      "writes": [
+        "s|fk|public.server_database_links.server_database_links_server_uuid_servers_uuid_fkey",
+        "n|fk|public.server_database_links.server_database_links_server_uuid_servers_uuid_fkey",
+        "e|fk|public.server_database_links.server_database_links_server_uuid_servers_uuid_fkey",
+        "n|con|public.server_database_links.server_database_links_server_uuid_servers_uuid_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.server_database_links",
+        "n|sch|public",
+        "n|tbl|public.servers",
+        "n|sch|public",
+        "n|col|public.server_database_links.server_uuid",
+        "n|col|public.servers.uuid",
+        "e|uniqueness|public.servers.uuid"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "server_database_links"
+      ],
+      "writes": [
+        "s|fk|public.server_database_links.server_database_links_database_uuid_server_databases_uuid_fkey",
+        "n|fk|public.server_database_links.server_database_links_database_uuid_server_databases_uuid_fkey",
+        "e|fk|public.server_database_links.server_database_links_database_uuid_server_databases_uuid_fkey",
+        "n|con|public.server_database_links.server_database_links_database_uuid_server_databases_uuid_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.server_database_links",
+        "n|sch|public",
+        "n|tbl|public.server_databases",
+        "n|sch|public",
+        "n|col|public.server_database_links.database_uuid",
+        "n|col|public.server_databases.uuid",
+        "e|uniqueness|public.server_databases.uuid"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "server_domains"
+      ],
+      "writes": [
+        "s|fk|public.server_domains.server_domains_dns_zone_id_dns_settings_zone_id_fkey",
+        "n|fk|public.server_domains.server_domains_dns_zone_id_dns_settings_zone_id_fkey",
+        "e|fk|public.server_domains.server_domains_dns_zone_id_dns_settings_zone_id_fkey",
+        "n|con|public.server_domains.server_domains_dns_zone_id_dns_settings_zone_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.server_domains",
+        "n|sch|public",
+        "n|tbl|public.dns_settings",
+        "n|sch|public",
+        "n|col|public.server_domains.dns_zone_id",
+        "n|col|public.dns_settings.zone_id",
+        "e|uniqueness|public.dns_settings.zone_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "server_database_links",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "server_database_links",
+        "name": "uuid",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "server_database_links",
+        "name": "server_uuid",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "server_database_links",
+        "name": "owner_uuid",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "server_database_links",
+        "name": "database_uuid",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "server_database_links",
+        "name": "external_url",
+        "type": "bytea",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "server_database_links",
+        "name": "label",
+        "type": "varchar(100)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "server_domains",
+        "name": "dns_zone_id",
+        "type": "varchar(32)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "dns_settings",
+        "name": "dns_settings_suffix_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "suffix",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "server_database_links",
+        "name": "server_database_links_managed_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "server_uuid",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "database_uuid",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "server_database_links",
+        "name": "server_database_links_server_uuid_servers_uuid_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "server_uuid"
+        ],
+        "schemaTo": "public",
+        "tableTo": "servers",
+        "columnsTo": [
+          "uuid"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "server_database_links",
+        "name": "server_database_links_database_uuid_server_databases_uuid_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "database_uuid"
+        ],
+        "schemaTo": "public",
+        "tableTo": "server_databases",
+        "columnsTo": [
+          "uuid"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "server_domains",
+        "name": "server_domains_dns_zone_id_dns_settings_zone_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "dns_zone_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "dns_settings",
+        "columnsTo": [
+          "zone_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "server_database_links",
+        "name": "server_database_links_pkey",
+        "columns": [
+          "uuid"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "server_database_links",
+        "name": "server_database_links_source_check",
+        "value": "(\"database_uuid\" IS NULL) <> (\"external_url\" IS NULL)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"dns_settings\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"dns_settings\",\"dns_settings_singleton\"]"
+    },
+    {
+      "op": "alter",
+      "key": "pks\u0000[\"public\",\"dns_settings\",\"dns_settings_pkey\"]",
+      "set": {
+        "columns": [
+          "zone_id"
+        ]
+      }
+    }
+  ]
+}

@@ -32,7 +32,7 @@ fn error(status: StatusCode, message: &str) -> ApiResponse {
 }
 
 fn component(target: &str) -> Option<&'static str> {
-    if target == "panel" {
+    if matches!(target, "panel" | "discord") {
         return Some("panel");
     }
     let (kind, id) = target.split_once(':')?;
@@ -75,13 +75,23 @@ async fn report(state: &State, force: bool) -> ApiResponseResult {
     let installed:Vec<(String,String)>=sqlx::query_as("SELECT DISTINCT ON (target) target,tag FROM hosting_release_jobs WHERE status='applied' ORDER BY target,updated DESC")
         .fetch_all(pool).await?;
     let panel_version = state.version.to_string();
+    let discord_version = if super::discord::dedicated_worker() {
+        super::discord::worker_version(state).await?
+    } else {
+        None
+    };
     let targets=std::iter::once(("panel".to_owned(),"Panel".to_owned()))
+        .chain(super::discord::dedicated_worker().then(|| ("discord".to_owned(),"Discord bot".to_owned())))
         .chain(nodes.into_iter().map(|(id,name)|(format!("node:{id}"),name)))
         .chain(agents.into_iter().map(|(id,name)|(format!("db-agent:{id}"),name)))
         .map(|(target,name)|{
             let kind=component(&target).unwrap_or("panel");
             let current=installed.iter().find_map(|(key,tag)|(key==&target).then_some(tag.as_str()))
-                .or_else(|| (kind=="panel").then_some(panel_version.as_str()));
+                .or_else(|| match target.as_str() {
+                    "panel" => Some(panel_version.as_str()),
+                    "discord" => discord_version.as_deref(),
+                    _ => None,
+                });
             let current_version=current.and_then(|value|parse_version(kind,value));
             let update=releases.get(kind).filter(|release|current_version.as_ref().is_none_or(|version| version<&release.version));
             json!({"target":target,"name":name,"component":kind,"current":current,"release":update,
@@ -165,6 +175,14 @@ async fn queue(
                 current = parse_version(kind, &overview.version);
             }
         }
+    } else if data.target == "discord" {
+        if !super::discord::dedicated_worker() {
+            return Err(invalid());
+        }
+        current = super::discord::worker_version(&state)
+            .await?
+            .as_deref()
+            .and_then(|version| parse_version(kind, version));
     } else {
         current = parse_version(kind, &state.version.to_string());
     }

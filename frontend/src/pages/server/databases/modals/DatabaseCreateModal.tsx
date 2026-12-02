@@ -1,4 +1,4 @@
-import { ModalProps } from '@mantine/core';
+import { ModalProps, PasswordInput } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import createDatabase from '@/api/server/databases/createDatabase.ts';
@@ -33,7 +33,7 @@ export default function DatabaseCreateModal({ ...props }: ModalProps) {
   const { form, handleClose, handleSubmit, loading, isDirty } = useModalForm<
     z.infer<typeof serverDatabaseCreateSchema>
   >({
-    initialValues: { name: '', databaseHostUuid: '' },
+    initialValues: { name: '', databaseHostUuid: '', username: '', password: '' },
     schema: serverDatabaseCreateSchema,
     onClose: props.onClose,
     onSubmit: async (values) => {
@@ -60,6 +60,19 @@ export default function DatabaseCreateModal({ ...props }: ModalProps) {
           label={t('pages.server.databases.form.databaseName', {})}
           description={t('common.form.rule.databaseName', {})}
           {...form.getInputProps('name')}
+        />
+
+        <TextInput
+          label='Database username'
+          description='Optional. Start with a letter and use 3–20 letters, numbers or underscores.'
+          autoComplete='off'
+          {...form.getInputProps('username')}
+        />
+        <PasswordInput
+          label='Database password'
+          description='Optional. Use 12–96 letters, numbers, or _.!@#%+=- characters.'
+          autoComplete='new-password'
+          {...form.getInputProps('password')}
         />
 
         <Select

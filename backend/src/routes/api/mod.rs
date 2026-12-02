@@ -5,17 +5,19 @@ use utoipa_axum::router::OpenApiRouter;
 
 pub mod admin;
 mod announcements;
-pub(crate) mod billing;
 pub mod auth;
+pub(crate) mod billing;
 pub mod client;
-pub(crate) mod public;
+pub(crate) mod discord;
 pub(crate) mod dns;
 mod icons;
 mod languages;
-pub mod remote;
+pub(crate) mod public;
 pub(crate) mod releases;
+pub mod remote;
 mod settings;
 pub(crate) mod shop;
+pub(crate) mod support;
 mod timezones;
 
 pub fn router(state: &State) -> OpenApiRouter<State> {
@@ -51,6 +53,7 @@ pub fn router(state: &State) -> OpenApiRouter<State> {
         .nest("/auth", auth::router(state))
         .nest("/client", client::router(state))
         .nest("/public", public::router(state))
+        .nest("/discord", discord::router(state))
         .nest("/admin", admin::router(state))
         .nest("/remote", remote::router(state))
         .nest("/release-runner", releases::runner_router(state))

@@ -14,19 +14,21 @@ Use a Linux host with Bash, Docker Engine, the Docker Compose plugin, `curl`, `o
    bash installer.sh
    ```
 
-2. Select **Panel and node**, **Panel only**, or **Node only**. The installer saves the configuration in the installation directory’s `.env`. For the panel, choose whether to build from source or use the published image.
+2. Select the components you want. The Discord bot can be installed with the panel, with the panel and node, or added to an existing panel installation with option **6**. The installer saves the configuration in the installation directory’s `.env`. For the panel, choose whether to build from source or use the published image.
 3. Change into the installation directory and start the installed services. The default directory is `~/outbackserver-hosting`.
 
    ```bash
-   cd ~/outbackserver-hosting-panel
+   cd ~/outbackserver-hosting
    ./start.sh
    ```
 
-   Run `./start.sh panel` or `./start.sh node` to start a single component.
+   Run `./start.sh panel`, `./start.sh node`, or `./start.sh discord bot` to select a component. The bot command also starts the panel services it depends on.
 
 4. Open the panel at the host and port you entered during setup. The default is port `8000`. Complete the setup wizard to create the administrator account.
 
 If you use a domain, point its DNS record at the panel host and allow ports 80 and 443. The included Caddy service handles HTTPS. To add a domain later, set `OUTBACK_DOMAIN` in the installation’s `.env` and run `./start.sh panel`. Keep the same `APP_ENCRYPTION_KEY` when upgrading an existing installation.
+
+Docker restarts the panel, node, and Discord worker after a process exits unexpectedly or the Docker daemon starts again. Leave the containers running and make sure Docker starts at boot. On a Linux host with systemd, enable the system Docker service with `sudo systemctl enable docker.service containerd.service`. [Docker Engine startup guide](https://docs.docker.com/engine/install/linux-postinstall/#configure-docker-to-start-on-boot-with-systemd)
 
 ## Add a hosting node
 
@@ -65,9 +67,35 @@ Enable **List under Free Servers** to offer every plan for a product at zero cos
 | **Snapshots** | Create and restore point-in-time copies using the panel’s configured backup storage. |
 | **Subusers** | Invite collaborators and choose their permissions. |
 | **Subdomains** | Request or buy a hosted name with account credits, or link a domain you control. The panel shows the DNS records needed to verify ownership and point the domain at the node. |
-| **Server Split** | Allocate CPU, RAM, and disk from an eligible stopped Minecraft server to a new server on the same node. The original files stay on the source server. |
+| **Databases** | Create a database on an eligible host, link a database from another server you own, or save a connection URL for an external database. Use the connection details in your game plugin or application. |
+| **Server Split** | Choose a spare IP and port already assigned to an eligible stopped Minecraft server. The panel moves that allocation and the selected RAM, disk, and CPU to a new server on the same node. The original files stay on the source server. |
 
-Connect a Cloudflare zone in **Admin → DNS** to let the panel manage DNS records. Use a token with **Zone Read** and **DNS Edit** for that zone, then set the customer subdomain suffix and price. The panel can also publish A or AAAA records for node hostnames. A standard HTTPS address for a hosted website requires a reverse proxy and TLS for that website’s domain.
+Use **Admin → DNS → Add domain** to connect each Cloudflare zone you manage. Give the token **Zone Read** and **DNS Edit** for the zone, then set its customer subdomain suffix and price. The panel uses the matching zone to publish A or AAAA records for node hostnames. A standard HTTPS address for a hosted website requires a reverse proxy and TLS for that website’s domain.
+
+Register a running database engine in **Admin → Database Hosts**, then assign it in your **Databases** node’s **Database Hosts** tab. New databases require a server with database slots and an available host. Customers can supply database credentials during creation or let the panel generate them. Linked databases share the original credentials and stay managed from the source server.
+
+Set **Extra ports** on a paid shop upgrade to sell additional allocation slots. Customers select the upgrade at checkout and then assign ports from the node’s available allocations using **Allocations**. Keep enough free ports in each node’s allocation pool.
+
+### Self-hosted DNS
+
+Set the following in the panel’s installation `.env` and restart it to use your own DNS record service. The DNS host must already be authoritative for the domains you list.
+
+```dotenv
+OUTBACK_DNS_API_URL=https://dns-api.example.com/dns_records
+OUTBACK_DNS_API_TOKEN=replace-with-your-api-token
+OUTBACK_DNS_SUFFIXES=outbackservers-minecraftservers.xyz,outbackservers.xyz
+```
+
+The URL points to a record-management HTTP API. The panel uses bearer authentication and expects `{"success":true,"result":...}` responses. Keep the endpoint reachable from the panel container.
+
+| Method | Request and result |
+| --- | --- |
+| `GET` | List the exact hostname passed as `name.exact`. Return a result array of records with `id`, `type`, `content`, `comment`, and optional `proxied`. |
+| `POST` | Create a record from `type`, `name`, `content`, `comment`, `ttl`, and `proxied`. |
+| `PATCH /{id}` | Update the identified record using the same body as `POST`. |
+| `DELETE /{id}` | Delete the identified record and return `result: null` on success. |
+
+The API must preserve `comment` so the panel can identify its own records. The same panel can keep its Cloudflare connection for other domains. A free server can claim one hosted subdomain during checkout or later under **Subdomains**. The panel publishes a CNAME to the node’s public hostname after provisioning. Players connect using that name and their assigned port.
 
 ## Accounts and public status
 
@@ -76,6 +104,23 @@ Visitors can view the homepage at `/` and the public status page at `/status`. C
 Use **Admin → Settings → Application → Enable Registration** to allow or block new signups. Existing accounts can still sign in when registration is off.
 
 Nodes are hidden from the public status page by default. Turn on **Show on public status page** for each node you want listed. **Maintenance mode** marks a published node as under maintenance and pauses new deployments to it. The page refreshes every 30 seconds and displays 30 days of recorded status checks.
+
+The status page also lists the hosting panel and Discord bot. Panel history records internal health checks while the monitor is active. Use an external monitor to measure public panel reachability during an outage. The Discord status reflects slash-command registration and the panel’s connection to Discord’s API.
+
+### Support and Discord
+
+Visitors can read the knowledge base at `/support`. Signed-in users can open tickets and reply there. Staff with **Settings → Update** permission can work through **Admin → Support tickets**.
+
+1. Create an app and bot in the [Discord Developer Portal](https://discord.com/developers/applications). Install it with the `bot` and `applications.commands` scopes in each Discord server where you want it. Give it **View Channel** and **Send Messages** in notification channels.
+2. Select a Discord bot option in the installer. Set `OUTBACK_DISCORD_BOT_TOKEN`, `OUTBACK_DISCORD_PUBLIC_KEY`, and `OUTBACK_DISCORD_APPLICATION_ID` if you skipped them during installation, then run `./start.sh discord bot`. When adding the worker to an existing panel, update the panel code or image to a release that supports this worker first.
+3. In the Discord Developer Portal, set **Interactions Endpoint URL** to `https://panel.example.com/api/discord/interactions` using your public HTTPS panel address. The public panel verifies Discord’s signatures and the worker registers `/outback` globally for all servers where the app is installed. [Discord’s interaction documentation](https://docs.discord.com/developers/interactions/receiving-and-responding)
+4. In **Admin → Discord**, select a Discord server and pick its channels for paid server provisioning, server deletions, and new support tickets. Repeat for every server where you want notifications. Leave an event blank to disable it in that server. Notifications contain event references. Ticket text and console output stay out of those posts.
+
+Users run `/outback link` and enter the one-time code and a scoped API key in **Support → Discord** on the panel. A key can use the user permission `servers.read` to list servers and any of `control.start`, `control.stop`, `control.restart`, `control.read-console`, and `control.console` for the corresponding server actions. `/outback console` returns a private snapshot of recent output. `/outback command` sends one game command. Users can disconnect the bot or revoke the key from their panel account.
+
+### SSH and SFTP keys
+
+Run `ssh-keygen -t ed25519` on your device. Add the `.pub` file under **Account → SSH Keys**. Use the same private key for every server you can access. Select it as a client identity file. Servers on a node share the node’s SSH/SFTP host and port. The `username.serverID` from the server’s connection details routes the session to the right server for each user.
 
 ## Publish from Windows
 
@@ -95,13 +140,13 @@ Use `-Component panel` or `-Component node` to release just one component. If th
 
 ### Deploy updates from the panel
 
-Set `OUTBACK_RELEASE_REPOSITORY` to the public GitHub repository in `owner/repository` format. **Admin → Updates** checks for releases tagged `panel-vX.Y.Z`, `wings-vX.Y.Z`, or `db-agent-vX.Y.Z`. Each component release needs a pinned GHCR image reference in its description. The Windows release workflow publishes panel and node releases with those references.
+Set `OUTBACK_RELEASE_REPOSITORY` to the public GitHub repository in `owner/repository` format. **Admin → Updates** checks for releases tagged `panel-vX.Y.Z`, `wings-vX.Y.Z`, or `db-agent-vX.Y.Z`. The Discord bot appears as its own target when installed as a worker and uses the panel’s released image. Each component release needs a pinned GHCR image reference in its description. The Windows release workflow publishes panel and node releases with those references.
 
 To apply updates from admin, schedule [the update runner](scripts/outback-update-runner.sh) on each Linux Docker host. The runner uses Bash, curl, jq, flock, and Docker Compose.
 
 - Set `OUTBACK_PANEL_URL` and the `OUTBACK_UPDATE_TARGET` shown in Admin. Give each target a separate `OUTBACK_UPDATER_TOKEN` of at least 32 characters. In the panel’s `OUTBACK_UPDATER_TOKENS`, enter matching `target=token` pairs separated by commas.
 - Set `OUTBACK_COMPOSE_SERVICE` and list the files in `OUTBACK_COMPOSE_FILES` in order, separated by `:`. Set `OUTBACK_COMPOSE_PROJECT` to the existing project name when you start the service with `-p`.
-- Set a separate `OUTBACK_UPDATE_OVERRIDE` file per target and include it in future manual Compose commands. For installer-managed services, use `panel-release.compose.yml` or `node-release.compose.yml` in the installation directory so `start.sh` picks it up.
+- Set a separate `OUTBACK_UPDATE_OVERRIDE` file per target and include it in future manual Compose commands. For installer-managed services, use `panel-release.compose.yml`, `node-release.compose.yml`, or `discord-release.compose.yml` in the installation directory so `start.sh` picks it up. For the bot runner, use target `discord`, project `outback-panel`, service `discord`, and the panel and Discord Compose files for your installation.
 
 If the new service fails its startup check, the runner restores the prior image configuration.
 
@@ -109,4 +154,6 @@ If the new service fails its startup check, the runner restores the prior image 
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for the local development setup. The [frontend](frontend/) uses React and Mantine, the [backend](backend/) uses Rust and Axum, and PostgreSQL migrations live in [database/migrations](database/migrations/).
 
-OutbackServer Hosting is built on the upstream Calagopus panel. The original copyright notice and MIT license are in [LICENSE](LICENSE).
+Read the [contributing guide](CONTRIBUTING.md) before opening a pull request. Use the [security policy](SECURITY.md) to report vulnerabilities privately.
+
+OutbackServer Hosting is based on the upstream Calagopus panel and distributed under the [MIT License](LICENSE).

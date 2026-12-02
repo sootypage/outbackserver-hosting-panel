@@ -24,6 +24,26 @@ export const serverDatabaseCreateSchema = z.object({
     .max(31, databaseNameRule)
     .regex(/^[a-zA-Z0-9_]+$/, databaseNameRule),
   databaseHostUuid: z.uuid(),
+  username: z
+    .union([
+      z.literal(''),
+      z
+        .string()
+        .min(3)
+        .max(20)
+        .regex(/^[A-Za-z][A-Za-z0-9_]+$/),
+    ])
+    .optional(),
+  password: z
+    .union([
+      z.literal(''),
+      z
+        .string()
+        .min(12)
+        .max(96)
+        .regex(/^[A-Za-z0-9_.!@#%+=-]+$/),
+    ])
+    .optional(),
 });
 
 export const serverDatabaseEditSchema = z.object({

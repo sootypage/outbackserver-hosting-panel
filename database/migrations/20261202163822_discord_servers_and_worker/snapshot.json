@@ -1,0 +1,250 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "0a8b9e7f-d14c-4770-a676-cc4a7a964032",
+  "prevIds": [
+    "f13e4e57-e34a-42d9-9e2c-8779f23d033b"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "discord_worker_state"
+      ],
+      "writes": [
+        "s|tbl|public.discord_worker_state",
+        "n|tbl|public.discord_worker_state",
+        "e|tbl|public.discord_worker_state",
+        "n|rel|public.discord_worker_state",
+        "n|type|public.discord_worker_state",
+        "n|rel|public.discord_worker_state_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "discord_channels",
+        "guild_id"
+      ],
+      "writes": [
+        "s|col|public.discord_channels.guild_id",
+        "n|col|public.discord_channels.guild_id",
+        "e|col|public.discord_channels.guild_id"
+      ],
+      "reads": [
+        "n|tbl|public.discord_channels",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "discord_notifications",
+        "guild_id"
+      ],
+      "writes": [
+        "s|col|public.discord_notifications.guild_id",
+        "n|col|public.discord_notifications.guild_id",
+        "e|col|public.discord_notifications.guild_id"
+      ],
+      "reads": [
+        "n|tbl|public.discord_notifications",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_pk",
+      "statementTarget": [
+        "table",
+        "public",
+        "discord_notifications"
+      ],
+      "writes": [
+        "s|pk|public.discord_notifications"
+      ],
+      "reads": [
+        "n|tbl|public.discord_notifications",
+        "n|sch|public",
+        "n|col|public.discord_notifications.guild_id",
+        "n|col|public.discord_notifications.event",
+        "n|col|public.discord_notifications.reference"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.discord_notifications.event.reference"
+      ],
+      "sqlHash": "f0cc685e8370f81b"
+    },
+    {
+      "statementType": "alter_pk",
+      "statementTarget": [
+        "table",
+        "public",
+        "discord_channels"
+      ],
+      "writes": [
+        "s|pk|public.discord_channels"
+      ],
+      "reads": [
+        "n|tbl|public.discord_channels",
+        "n|sch|public",
+        "n|col|public.discord_channels.guild_id",
+        "n|col|public.discord_channels.event"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.discord_channels.event"
+      ],
+      "sqlHash": "55f4a366dfef5f49"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "discord_worker_state",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channels",
+        "name": "guild_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_notifications",
+        "name": "guild_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_worker_state",
+        "name": "id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_worker_state",
+        "name": "version",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_worker_state",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_worker_state",
+        "name": "checked_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_worker_state",
+        "name": "discord_worker_state_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "pks\u0000[\"public\",\"discord_notifications\",\"discord_notifications_pkey\"]",
+      "set": {
+        "columns": [
+          "guild_id",
+          "event",
+          "reference"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "pks\u0000[\"public\",\"discord_channels\",\"discord_channels_pkey\"]",
+      "set": {
+        "columns": [
+          "guild_id",
+          "event"
+        ]
+      }
+    }
+  ]
+}

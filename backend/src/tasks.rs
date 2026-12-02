@@ -364,6 +364,18 @@ pub async fn define_background_tasks(
         .await;
     background_task_builder
         .add_cron_task(
+            "send_discord_notifications",
+            croner::Cron::from_str("*/20 * * * * *").unwrap(),
+            async |state| {
+                if !crate::routes::api::discord::dedicated_worker() {
+                    crate::routes::api::discord::notify(&state).await?;
+                }
+                Ok(())
+            },
+        )
+        .await;
+    background_task_builder
+        .add_cron_task(
             "process_billing",
             croner::Cron::from_str("*/20 * * * * *").unwrap(),
             async |state| crate::routes::api::billing::process_queue(&state).await,

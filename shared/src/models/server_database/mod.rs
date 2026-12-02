@@ -704,6 +704,10 @@ pub struct CreateServerDatabaseOptions<'a> {
 
     #[garde(length(chars, min = 3, max = 31), pattern("^[a-zA-Z0-9_]+$"))]
     pub name: compact_str::CompactString,
+    #[garde(inner(length(chars, min = 3, max = 20), pattern("^[A-Za-z][A-Za-z0-9_]+$")))]
+    pub username: Option<String>,
+    #[garde(inner(length(chars, min = 12, max = 96), pattern("^[A-Za-z0-9_.!@#%+=-]+$")))]
+    pub password: Option<String>,
 }
 
 #[async_trait::async_trait]
@@ -726,8 +730,14 @@ impl CreatableModel for ServerDatabase {
         options.validate()?;
 
         let name = Self::generate_database_name(options.server.uuid, &options.name);
-        let username = Self::generate_username(options.server.uuid);
-        let password = Self::generate_password();
+        let username = options
+            .username
+            .clone()
+            .unwrap_or_else(|| Self::generate_username(options.server.uuid));
+        let password = options
+            .password
+            .clone()
+            .unwrap_or_else(Self::generate_password);
 
         let name_conflict = || {
             crate::database::DatabaseError::from(anyhow::Error::new(

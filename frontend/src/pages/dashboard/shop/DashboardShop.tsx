@@ -81,6 +81,7 @@ export default function DashboardShop() {
               cardEnabled={data.card_enabled}
               currencies={data.currencies ?? [['aud', 10000]]}
               freeClaimed={data.free_server_claimed}
+              freeSuffixes={data.free_subdomains?.map((offer) => offer.suffix) ?? []}
             />
           ) : productId && !freeCategory ? (
             <Alert>
@@ -193,6 +194,7 @@ function ConfigureServer({
   cardEnabled,
   currencies,
   freeClaimed,
+  freeSuffixes,
 }: {
   product: CatalogProduct;
   regions: Option[];
@@ -200,6 +202,7 @@ function ConfigureServer({
   cardEnabled: boolean;
   currencies: Currency[];
   freeClaimed: boolean;
+  freeSuffixes: string[];
 }) {
   const [planId, setPlanId] = useState<string | null>(null);
   const [runtimeId, setRuntimeId] = useState<string | null>(
@@ -209,6 +212,8 @@ function ConfigureServer({
   const [region, setRegion] = useState<string | null>(null);
   const [upgrades, setUpgrades] = useState<string[]>([]);
   const [name, setName] = useState('');
+  const [subdomainLabel, setSubdomainLabel] = useState('');
+  const [subdomainSuffix, setSubdomainSuffix] = useState<string | null>(null);
   const [review, setReview] = useState(false);
   const [payment, setPayment] = useState<Payment>('credits');
   const [period, setPeriod] = useState<BillingPeriod>('30_days');
@@ -252,6 +257,8 @@ function ConfigureServer({
         payment: product.free ? 'free' : payment,
         period,
         currency,
+        subdomain:
+          product.free && subdomainSuffix ? { label: subdomainLabel.trim(), suffix: subdomainSuffix } : undefined,
       });
       await queryClient.invalidateQueries({ queryKey });
       navigate(`/shop?order=${order.id}`);
@@ -350,12 +357,43 @@ function ConfigureServer({
                             key={item.id}
                             value={item.id}
                             label={`${item.name} · +${money(item.price)}`}
-                            description={resourcesLabel(item.resources)}
+                            description={
+                              (item.extra_ports ?? 0) > 0
+                                ? `${resourcesLabel(item.resources)} · ${item.extra_ports} extra port slots`
+                                : resourcesLabel(item.resources)
+                            }
                           />
                         ))}
                       </Stack>
                     </Checkbox.Group>
                   </Stack>
+                )}
+                {product.free && freeSuffixes.length > 0 && (
+                  <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                    <Select
+                      label='Free subdomain (optional)'
+                      placeholder='Choose a domain'
+                      clearable
+                      value={subdomainSuffix}
+                      data={freeSuffixes}
+                      onChange={(value) => {
+                        setSubdomainSuffix(value);
+                        requestId.current = null;
+                      }}
+                    />
+                    {subdomainSuffix && (
+                      <TextInput
+                        label='Subdomain name'
+                        placeholder='survival'
+                        maxLength={63}
+                        value={subdomainLabel}
+                        onChange={(event) => {
+                          setSubdomainLabel(event.currentTarget.value);
+                          requestId.current = null;
+                        }}
+                      />
+                    )}
+                  </SimpleGrid>
                 )}
                 {!product.free && (
                   <SimpleGrid cols={{ base: 1, sm: 2 }}>
@@ -389,6 +427,7 @@ function ConfigureServer({
                       !runtime ||
                       !region ||
                       (!!runtime.versions.length && !version) ||
+                      (!!subdomainSuffix && !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(subdomainLabel.trim())) ||
                       (product.free && freeClaimed)
                     }
                     onClick={() => {
@@ -407,6 +446,11 @@ function ConfigureServer({
         <Card withBorder>
           <Stack>
             <Title order={2}>{product.free ? 'Review free server' : 'Payment'}</Title>
+            {product.free && subdomainSuffix && (
+              <Text>
+                Subdomain {subdomainLabel.trim()}.{subdomainSuffix}
+              </Text>
+            )}
             <Text>
               {name} · {plan?.name} · {runtime?.name}
               {version ? ` ${version}` : ''} · {availableRegions.find(([id]) => id === region)?.[1]}

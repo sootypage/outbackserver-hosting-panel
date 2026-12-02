@@ -3,12 +3,12 @@ set -euo pipefail
 
 : "${OUTBACK_PANEL_URL:?Set the deployed panel URL}"
 : "${OUTBACK_UPDATER_TOKEN:?Set the token for this target}"
-: "${OUTBACK_UPDATE_TARGET:?Set panel, node:UUID, or db-agent:UUID}"
+: "${OUTBACK_UPDATE_TARGET:?Set panel, discord, node:UUID, or db-agent:UUID}"
 : "${OUTBACK_COMPOSE_SERVICE:?Set the local Compose service name}"
 : "${OUTBACK_COMPOSE_FILES:?Set the Compose paths in order, separated by colons}"
 
 [[ "$OUTBACK_PANEL_URL" =~ ^https://[^/?#]+(/[^?#]*)?$ || "$OUTBACK_PANEL_URL" =~ ^http://(127\.0\.0\.1|localhost)(:[0-9]+)?$ ]]
-[[ "$OUTBACK_UPDATE_TARGET" =~ ^(panel|(node|db-agent):[0-9a-fA-F-]{36})$ ]]
+[[ "$OUTBACK_UPDATE_TARGET" =~ ^(panel|discord|(node|db-agent):[0-9a-fA-F-]{36})$ ]]
 [[ "$OUTBACK_COMPOSE_SERVICE" =~ ^[a-zA-Z0-9_-]+$ ]]
 [[ "$OUTBACK_UPDATER_TOKEN" =~ ^[a-zA-Z0-9_-]{32,128}$ ]]
 

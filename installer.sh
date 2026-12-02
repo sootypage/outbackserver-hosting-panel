@@ -14,23 +14,37 @@ ask() {
   printf '%s' "${answer:-$2}"
 }
 port_ok() { [[ "$1" =~ ^[1-9][0-9]{0,4}$ ]] && (( $1 <= 65535 )); }
-printf 'OutbackServer Hosting installer\n1) Panel and node\n2) Panel only\n3) Node only\n'
+printf 'OutbackServer Hosting installer\n1) Panel and node\n2) Panel only\n3) Node only\n4) Panel, node and Discord bot\n5) Panel and Discord bot\n6) Add the Discord bot to an existing panel installation\n'
 choice=$(ask 'Installation type' 1)
+bot=false
 case "$choice" in
   1) panel=true; node=true ;;
   2) panel=true; node=false ;;
   3) panel=false; node=true ;;
-  *) echo 'Choose 1, 2, or 3.' >&2; exit 2 ;;
+  4) panel=true; node=true; bot=true ;;
+  5) panel=true; node=false; bot=true ;;
+  6) panel=false; node=false; bot=true ;;
+  *) echo 'Choose a number from 1 to 6.' >&2; exit 2 ;;
 esac
 directory=$(ask 'Installation directory' "$HOME/outbackserver-hosting")
 mkdir -p -- "$directory"
 cd -- "$directory"
-if [[ -e .env ]]; then echo 'An installation already exists here. Edit its .env or choose a different directory.' >&2; exit 1; fi
+if [[ "$choice" == 6 ]]; then
+  [[ -f .env && -f panel.compose.yml ]] || { echo 'Choose the directory of an existing OutbackServer panel installation.' >&2; exit 1; }
+elif [[ -e .env ]]; then
+  echo 'An installation already exists here. Choose a different directory or select option 6 to add the Discord bot.' >&2
+  exit 1
+fi
 fetch() { curl --fail --silent --show-error --location --proto '=https' --output "$2" "$base/$1"; }
-fetch start.sh start.sh
-chmod +x start.sh
-env_tmp=$(mktemp .env.install.XXXXXX)
-trap 'rm -f -- "$env_tmp"' EXIT
+pending=$(mktemp -d .install.XXXXXX)
+env_tmp="$pending/.env"
+trap 'rm -f -- "$pending/.env" "$pending/start.sh" "$pending/discord.compose.yml"; rmdir -- "$pending"' EXIT
+fetch start.sh "$pending/start.sh"
+chmod +x "$pending/start.sh"
+if [[ "$choice" == 6 ]]; then
+  cat .env > "$env_tmp"
+  printf '\n' >> "$env_tmp"
+fi
 
 if $panel; then
   read -r -p 'Panel domain (press Enter to skip): ' domain
@@ -93,5 +107,38 @@ if $node; then
   } >> "$env_tmp"
 fi
 
+if $bot; then
+  fetch deploy/discord.compose.yml "$pending/discord.compose.yml"
+  has_bot_setting() { grep -q "^$1=..*" "$env_tmp" 2>/dev/null; }
+  if ! has_bot_setting OUTBACK_DISCORD_APPLICATION_ID; then
+    read -r -p 'Discord application ID (Enter to configure later): ' discord_application
+    [[ -z "$discord_application" || "$discord_application" =~ ^[0-9]{1,20}$ ]] || { echo 'Invalid Discord application ID.' >&2; exit 1; }
+    printf 'OUTBACK_DISCORD_APPLICATION_ID=%s\n' "$discord_application" >> "$env_tmp"
+  fi
+  if ! has_bot_setting OUTBACK_DISCORD_PUBLIC_KEY; then
+    read -r -p 'Discord application public key (Enter to configure later): ' discord_public_key
+    [[ -z "$discord_public_key" || "$discord_public_key" =~ ^[a-fA-F0-9]{64}$ ]] || { echo 'Invalid Discord public key.' >&2; exit 1; }
+    printf 'OUTBACK_DISCORD_PUBLIC_KEY=%s\n' "$discord_public_key" >> "$env_tmp"
+  fi
+  if ! has_bot_setting OUTBACK_DISCORD_BOT_TOKEN; then
+    read -r -s -p 'Discord bot token (Enter to configure later): ' discord_bot_token
+    printf '\n' >&2
+    [[ -z "$discord_bot_token" || "$discord_bot_token" =~ ^[a-zA-Z0-9._-]+$ ]] || { echo 'Invalid Discord bot token.' >&2; exit 1; }
+    printf 'OUTBACK_DISCORD_BOT_TOKEN=%s\n' "$discord_bot_token" >> "$env_tmp"
+  fi
+  mv -- "$pending/discord.compose.yml" discord.compose.yml
+fi
+
+mv -- "$pending/start.sh" start.sh
 mv -- "$env_tmp" .env
-printf '\nInstalled in %s\nRun ./start.sh, ./start.sh panel, or ./start.sh node. Settings are in .env.\n' "$PWD"
+printf '\nInstalled in %s\nRun ./start.sh to start all installed services. Settings are in .env.\n' "$PWD"
+if $bot; then
+  printf 'Use ./start.sh discord bot to start the bot and its panel dependencies.\n'
+  if [[ "$choice" == 6 ]]; then
+    printf 'Update your existing panel to a release that supports the Discord worker before starting it.\n'
+  fi
+fi
+if command -v systemctl >/dev/null && [[ -d /run/systemd/system ]] &&
+   [[ $(systemctl is-enabled docker.service 2>/dev/null || true) == disabled ]]; then
+  printf 'Enable Docker at boot with sudo systemctl enable docker.service containerd.service\n'
+fi

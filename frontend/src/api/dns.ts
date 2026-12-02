@@ -17,13 +17,15 @@ export type Domain = {
 };
 
 export type DomainRequest =
-  | { kind: 'managed'; label: string; expected_price: number }
+  | { kind: 'managed'; label: string; expected_price: number; suffix?: string }
   | { kind: 'custom'; name: string };
 
 export async function getAdminDns() {
   return (
     await axiosInstance.get<{
-      configuration: DnsSettings | null;
+      configurations?: DnsSettings[];
+      configuration?: DnsSettings | null;
+      custom_suffixes?: string[];
       nodes: [id: string, name: string, hostname: string][];
     }>('/api/admin/dns')
   ).data;
@@ -47,6 +49,7 @@ export async function getDomains(server: string) {
       domains: Domain[];
       credits: number;
       offer: { suffix: string; price: number } | null;
+      offers?: { suffix: string; price: number }[];
       target: string | null;
       port: number | null;
     }>(path(server))

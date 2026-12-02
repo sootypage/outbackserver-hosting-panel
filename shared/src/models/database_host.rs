@@ -697,7 +697,6 @@ impl DatabaseHost {
                     SELECT 1 FROM node_database_hosts hosting
                     JOIN nodes database_node ON database_node.uuid = hosting.node_uuid
                     WHERE hosting.database_host_uuid = database_hosts.uuid
-                      AND database_node.location_uuid = $2
                       AND database_node.hosting_kind = 'databases'
                       AND database_node.deployment_enabled AND NOT database_node.maintenance_enabled
                 )
@@ -754,7 +753,6 @@ impl DatabaseHost {
                             SELECT 1 FROM node_database_hosts hosting
                             JOIN nodes database_node ON database_node.uuid = hosting.node_uuid
                             WHERE hosting.database_host_uuid = database_hosts.uuid
-                              AND database_node.location_uuid = $3
                               AND database_node.hosting_kind = 'databases'
                               AND database_node.deployment_enabled AND NOT database_node.maintenance_enabled
                         )
@@ -811,12 +809,15 @@ impl DatabaseHost {
                     SELECT 1 FROM node_database_hosts hosting
                     JOIN nodes database_node ON database_node.uuid = hosting.node_uuid
                     WHERE hosting.database_host_uuid = database_hosts.uuid
-                      AND database_node.location_uuid = $2
                       AND database_node.hosting_kind = 'databases'
                       AND database_node.deployment_enabled AND NOT database_node.maintenance_enabled
                 )
             )
-            ORDER BY database_hosts.created DESC, database_hosts.uuid
+            ORDER BY EXISTS (
+                SELECT 1 FROM node_database_hosts binding JOIN nodes endpoint ON endpoint.uuid=binding.node_uuid
+                WHERE binding.database_host_uuid=database_hosts.uuid AND endpoint.location_uuid=$2
+                  AND endpoint.hosting_kind='databases' AND endpoint.deployment_enabled AND NOT endpoint.maintenance_enabled
+            ) DESC, database_hosts.name, database_hosts.uuid
             "#,
             Self::columns_sql(None)
         )))

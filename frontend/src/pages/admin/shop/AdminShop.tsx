@@ -70,6 +70,11 @@ const blankProduct = (): AdminProduct => ({
   runtimes: [blankRuntime()],
 });
 
+const blankFreeProduct = (): AdminProduct => {
+  const product = blankProduct();
+  return { ...product, free: true, plans: product.plans.map((plan) => ({ ...plan, price: 0 })) };
+};
+
 const updateItem = <T extends { id: string }>(items: T[], id: string, update: Partial<NoInfer<T>>) =>
   items.map((item) => (item.id === id ? { ...item, ...update } : item));
 
@@ -100,30 +105,77 @@ export default function AdminShop() {
                 <Title order={2}>Products</Title>
                 <Button onClick={() => setEditing({ id: uuidv4(), product: blankProduct() })}>Add product</Button>
               </Group>
-              {!data.products.length && (
+              {!data.products.some(([, product]) => !product.free) && (
                 <Text c='dimmed'>Add a product, then select its eggs, regions, and plans.</Text>
               )}
-              {data.products.map(([id, product]) => (
-                <Card withBorder key={id}>
-                  <Group justify='space-between'>
-                    <Stack gap={2}>
+              {data.products
+                .filter(([, product]) => !product.free)
+                .map(([id, product]) => (
+                  <Card withBorder key={id}>
+                    <Group justify='space-between'>
+                      <Stack gap={2}>
+                        <Group>
+                          <Text fw={700}>{product.name}</Text>
+                          <Badge color={product.active ? 'green' : 'gray'}>
+                            {product.active ? 'Published' : 'Draft'}
+                          </Badge>
+                        </Group>
+                        <Text c='dimmed'>
+                          {categories[product.category]} · {product.plans.length} plans
+                        </Text>
+                      </Stack>
+                      <Button variant='light' onClick={() => setEditing({ id, product })}>
+                        Edit product
+                      </Button>
+                    </Group>
+                  </Card>
+                ))}
+              <Group justify='space-between'>
+                <Title order={2}>Free Servers</Title>
+                <Button onClick={() => setEditing({ id: uuidv4(), product: blankFreeProduct() })}>
+                  Add free product
+                </Button>
+              </Group>
+              {!data.products.some(([, product]) => product.free) && (
+                <Text c='dimmed'>Add a free game or hosting product to publish its plans here.</Text>
+              )}
+              {data.products
+                .filter(([, product]) => product.free)
+                .map(([id, product]) => (
+                  <Card withBorder key={id}>
+                    <Group justify='space-between'>
+                      <Stack gap={2}>
+                        <Group>
+                          <Text fw={700}>{product.name}</Text>
+                          <Badge color={product.active ? 'green' : 'gray'}>
+                            {product.active ? 'Published' : 'Draft'}
+                          </Badge>
+                        </Group>
+                        <Text c='dimmed'>
+                          {categories[product.category]} · {product.plans.length} plans
+                        </Text>
+                      </Stack>
                       <Group>
-                        <Text fw={700}>{product.name}</Text>
-                        <Badge color={product.active ? 'green' : 'gray'}>
-                          {product.active ? 'Published' : 'Draft'}
-                        </Badge>
+                        <Button variant='light' onClick={() => setEditing({ id, product })}>
+                          Edit product
+                        </Button>
+                        <Button
+                          onClick={() =>
+                            setEditing({
+                              id,
+                              product: {
+                                ...product,
+                                plans: [...product.plans, { ...blankFreeProduct().plans[0], name: '' }],
+                              },
+                            })
+                          }
+                        >
+                          Add plan
+                        </Button>
                       </Group>
-                      <Text c='dimmed'>
-                        {product.free ? 'Free Servers · ' : ''}
-                        {categories[product.category]} · {product.plans.length} plans
-                      </Text>
-                    </Stack>
-                    <Button variant='light' onClick={() => setEditing({ id, product })}>
-                      Edit product
-                    </Button>
-                  </Group>
-                </Card>
-              ))}
+                    </Group>
+                  </Card>
+                ))}
               <CreditEditor />
               <Stack>
                 <Title order={2}>Recent orders</Title>
@@ -324,6 +376,17 @@ function ProductEditor({
                     item={upgrade}
                     changes={(values) => patch({ upgrades: updateItem(product.upgrades, upgrade.id, values) })}
                   />
+                  <NumberInput
+                    label='Extra ports'
+                    description='Adds this many allocation slots. Customers assign the ports from the node’s available pool.'
+                    min={0}
+                    max={20}
+                    allowDecimal={false}
+                    value={upgrade.extra_ports ?? 0}
+                    onChange={(value) =>
+                      patch({ upgrades: updateItem(product.upgrades, upgrade.id, { extra_ports: number(value) }) })
+                    }
+                  />
                   <Button
                     className='self-start'
                     variant='subtle'
@@ -392,8 +455,8 @@ function OfferFields({
   free?: boolean;
 }) {
   const resourceFields: [keyof Resources, string][] = [
-    ['memory', 'RAM (MiB)'],
-    ['disk', 'Disk (MiB)'],
+    ['memory', 'RAM (GB)'],
+    ['disk', 'Disk (GB)'],
     ['cpu', 'CPU (%)'],
   ];
   return (
@@ -421,10 +484,14 @@ function OfferFields({
           <NumberInput
             key={key}
             label={label}
-            value={item.resources[key]}
+            value={key === 'cpu' ? item.resources[key] : item.resources[key] / 1024}
             min={0}
-            allowDecimal={false}
-            onChange={(value) => changes({ resources: { ...item.resources, [key]: number(value) } })}
+            allowDecimal={key !== 'cpu'}
+            onChange={(value) =>
+              changes({
+                resources: { ...item.resources, [key]: Math.round(number(value) * (key === 'cpu' ? 1 : 1024)) },
+              })
+            }
           />
         ))}
       </SimpleGrid>

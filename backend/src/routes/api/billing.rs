@@ -63,6 +63,8 @@ pub(super) struct BilledUpgrade {
     pub name: String,
     pub price: i32,
     pub resources: Resources,
+    #[serde(default)]
+    pub extra_ports: i32,
     pub cancel_at: Option<DateTime<Utc>>,
     pub ended: bool,
 }
@@ -911,7 +913,10 @@ pub(super) async fn check_split(state: &State, server: Uuid) -> Result<(), ApiRe
     }
     let upgrades: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM billing_services b CROSS JOIN LATERAL jsonb_array_elements(b.upgrades) u
-         WHERE b.server_uuid=$1 AND NOT (u->>'ended')::boolean)"
+         WHERE b.server_uuid=$1 AND NOT (u->>'ended')::boolean
+           AND (COALESCE((u->'resources'->>'memory')::bigint,0)>0
+                OR COALESCE((u->'resources'->>'disk')::bigint,0)>0
+                OR COALESCE((u->'resources'->>'cpu')::int,0)>0))"
     ).bind(server).fetch_one(pool).await?;
     if upgrades {
         return Err(conflict(
@@ -1013,9 +1018,21 @@ async fn process_service(state: &State, id: Uuid) -> anyhow::Result<()> {
             .iter_mut()
             .filter(|item| !item.ended && item.cancel_at.is_some_and(|date| date <= now))
         {
-            sqlx::query("UPDATE servers SET memory=GREATEST(128,memory-$2),disk=GREATEST(128,disk-$3),cpu=GREATEST(10,cpu-$4) WHERE uuid=$1")
+            let limit: Option<i32> = sqlx::query_scalar("UPDATE servers SET memory=GREATEST(128,memory-$2),disk=GREATEST(128,disk-$3),cpu=GREATEST(10,cpu-$4),allocation_limit=GREATEST(1,allocation_limit-$5) WHERE uuid=$1 RETURNING allocation_limit")
                 .bind(server_id).bind(upgrade.resources.memory).bind(upgrade.resources.disk).bind(upgrade.resources.cpu)
-                .execute(&mut *tx).await?;
+                .bind(upgrade.extra_ports).fetch_optional(&mut *tx).await?;
+            if let Some(limit) = limit.filter(|_| upgrade.extra_ports > 0) {
+                sqlx::query(
+                    "DELETE FROM server_allocations WHERE uuid IN (
+                    SELECT a.uuid FROM server_allocations a JOIN servers s ON s.uuid=a.server_uuid
+                    WHERE s.uuid=$1 AND a.uuid IS DISTINCT FROM s.allocation_uuid
+                    ORDER BY a.created, a.uuid OFFSET $2)",
+                )
+                .bind(server_id)
+                .bind(i64::from(limit - 1))
+                .execute(&mut *tx)
+                .await?;
+            }
             upgrade.ended = true;
             service.sync_pending.push(server_id);
         }

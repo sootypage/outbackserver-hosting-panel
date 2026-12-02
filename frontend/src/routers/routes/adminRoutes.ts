@@ -5,6 +5,7 @@ import {
   faBullhorn,
   faCogs,
   faCreditCard,
+  faCircleQuestion,
   faCrow,
   faDatabase,
   faDownload,
@@ -22,6 +23,7 @@ import {
 import { faComputer } from '@fortawesome/free-solid-svg-icons/faComputer';
 import type { LazyString } from '@/lib/lazy.ts';
 import AdminActivity from '@/pages/admin/activity/AdminActivity.tsx';
+import AdminDiscord from '@/pages/admin/AdminDiscord.tsx';
 import AdminAnnouncements from '@/pages/admin/announcements/AdminAnnouncements.tsx';
 import AdminAssets from '@/pages/admin/assets/AdminAssets.tsx';
 import AdminBilling from '@/pages/admin/billing/AdminBilling.tsx';
@@ -43,6 +45,7 @@ import AdminSettings from '@/pages/admin/settings/AdminSettings.tsx';
 import AdminShop from '@/pages/admin/shop/AdminShop.tsx';
 import AdminTeams from '@/pages/admin/teams/AdminTeams.tsx';
 import AdminUsers from '@/pages/admin/users/AdminUsers.tsx';
+import { AdminSupport } from '@/pages/public/Support.tsx';
 import { getTranslations } from '@/providers/TranslationProvider.tsx';
 
 export const adminSidebarCategoryOrder: { key: string; label: LazyString }[] = [
@@ -76,6 +79,14 @@ const routes: AdminRouteDefinition[] = [
     element: AdminBilling,
     permission: 'shop.manage',
   },
+  {
+    name: 'Support tickets',
+    icon: faCircleQuestion,
+    path: '/support',
+    element: AdminSupport,
+    permission: 'settings.update',
+  },
+  { name: 'Discord', icon: faBullhorn, path: '/discord', element: AdminDiscord, permission: 'settings.update' },
   {
     name: 'Social sign-in',
     icon: faUsers,

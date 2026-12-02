@@ -23,7 +23,7 @@ import AdminContentContainer from '@/elements/containers/AdminContentContainer.t
 
 const queryKey = ['admin', 'dns'];
 
-function ConnectionForm({ config }: { config: DnsSettings | null }) {
+function ConnectionForm({ config, onSaved }: { config: DnsSettings | null; onSaved?: () => void }) {
   const [zoneId, setZoneId] = useState(config?.zone_id ?? '');
   const [suffix, setSuffix] = useState(config?.suffix ?? '');
   const [token, setToken] = useState('');
@@ -35,6 +35,7 @@ function ConnectionForm({ config }: { config: DnsSettings | null }) {
     onSuccess: async () => {
       setToken('');
       await queryClient.invalidateQueries({ queryKey });
+      onSaved?.();
     },
   });
 
@@ -47,10 +48,10 @@ function ConnectionForm({ config }: { config: DnsSettings | null }) {
         }}
       >
         <Stack>
-          <Title order={3}>Cloudflare connection</Title>
+          <Title order={3}>{config?.zone_name ?? 'Connect a Cloudflare domain'}</Title>
           <Text>
-            Create a token with <b>Zone → Zone → Read</b> and <b>Zone → DNS → Edit</b> for the one zone you want the
-            panel to manage. Copy the zone ID from Cloudflare’s domain overview.
+            Use a token with <b>Zone → Zone → Read</b> and <b>Zone → DNS → Edit</b> for this domain. Copy the zone ID
+            from Cloudflare’s domain overview.
           </Text>
           <Anchor
             href='https://developers.cloudflare.com/fundamentals/api/get-started/create-token/'
@@ -167,6 +168,8 @@ function PublishNodeForm({ nodes }: { nodes: [string, string, string][] }) {
 
 export default function AdminDns() {
   const query = useQuery({ queryKey, queryFn: getAdminDns });
+  const [adding, setAdding] = useState(false);
+  const configurations = query.data?.configurations ?? (query.data?.configuration ? [query.data.configuration] : []);
   return (
     <AdminContentContainer title='DNS'>
       <Stack>
@@ -174,8 +177,32 @@ export default function AdminDns() {
         {query.error && <Alert color='red'>{httpErrorToHuman(query.error)}</Alert>}
         {query.data && (
           <>
-            <ConnectionForm config={query.data.configuration} />
-            {query.data.configuration && <PublishNodeForm nodes={query.data.nodes} />}
+            <Group justify='space-between'>
+              <Title order={2}>Cloudflare domains</Title>
+              {!!configurations.length && (
+                <Button onClick={() => setAdding((value) => !value)} variant='light'>
+                  {adding ? 'Cancel' : 'Add domain'}
+                </Button>
+              )}
+            </Group>
+            {(adding || !configurations.length) && <ConnectionForm config={null} onSaved={() => setAdding(false)} />}
+            {configurations.map((config) => (
+              <ConnectionForm key={config.zone_id} config={config} />
+            ))}
+            <Card withBorder>
+              <Stack>
+                <Title order={3}>Self-hosted DNS</Title>
+                <Text>Configure the panel’s DNS API URL, bearer token and hosted domains in its environment.</Text>
+                {query.data.custom_suffixes?.length ? (
+                  <Text>Configured domains {query.data.custom_suffixes.join(', ')}</Text>
+                ) : (
+                  <Text c='dimmed'>No self-hosted domains are configured.</Text>
+                )}
+              </Stack>
+            </Card>
+            {(!!configurations.length || !!query.data.custom_suffixes?.length) && (
+              <PublishNodeForm nodes={query.data.nodes} />
+            )}
           </>
         )}
       </Stack>

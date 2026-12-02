@@ -25,9 +25,7 @@ import ServerDatabases from '@/pages/server/databases/ServerDatabases.tsx';
 import FileSqliteQuery from '@/pages/server/files/editor/FileSqliteQuery.tsx';
 import ServerFiles from '@/pages/server/files/ServerFiles.tsx';
 import ServerFilesTrash from '@/pages/server/files/trash/ServerFilesTrash.tsx';
-import ServerFirewall from '@/pages/server/network/firewall/ServerFirewall.tsx';
 import ServerNetwork from '@/pages/server/network/ServerNetwork.tsx';
-import ServerTunnel from '@/pages/server/network/tunnel/ServerTunnel.tsx';
 import ScheduleView from '@/pages/server/schedules/ScheduleView.tsx';
 import ServerSchedules from '@/pages/server/schedules/ServerSchedules.tsx';
 import ServerSettings from '@/pages/server/settings/ServerSettings.tsx';
@@ -191,23 +189,11 @@ const routes: ServerRouteDefinition[] = [
   { name: undefined, path: '/backups', element: LegacySnapshotsRedirect, permission: 'backups.read' },
   { name: undefined, path: '/backups/system', element: LegacySnapshotsRedirect, permission: 'backups.read' },
   {
-    name: () => getTranslations().t('pages.server.network.title', {}),
+    name: () => getTranslations().t('pages.server.network.allocations.title', {}),
     icon: faNetworkWired,
     path: '/network',
     element: ServerNetwork,
-    permission: ['allocations.read', 'firewall.read', 'connections.read'],
-  },
-  {
-    name: undefined,
-    path: '/network/firewall',
-    element: ServerFirewall,
-    permission: 'firewall.read',
-  },
-  {
-    name: undefined,
-    path: '/network/connections',
-    element: ServerTunnel,
-    permission: 'connections.read',
+    permission: 'allocations.read',
   },
   {
     name: () => getTranslations().t('pages.server.startup.title', {}),

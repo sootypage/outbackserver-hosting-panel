@@ -82,6 +82,8 @@ pub fn router(state: &State) -> OpenApiRouter<State> {
         .nest("/stats", stats::router(state))
         .nest("/settings", settings::router(state))
         .nest("/shop", super::shop::admin_router(state))
+        .nest("/support", super::support::admin_router(state))
+        .nest("/discord", super::discord::admin_router(state))
         .nest("/billing", super::billing::admin_router(state))
         .nest("/releases", super::releases::admin_router(state))
         .nest("/dns", super::dns::admin_router(state))

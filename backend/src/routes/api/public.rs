@@ -59,8 +59,27 @@ async fn status(state: GetState) -> ApiResponseResult {
     for node in &mut nodes {
         node.history = by_node.remove(&node.uuid).unwrap_or_default();
     }
+    let service_days: Vec<(String, NaiveDate, String, DateTime<Utc>, i32, i32)> = sqlx::query_as(
+        "SELECT service,day,status,checked_at,online,offline FROM service_availability_days
+         WHERE day >= $1 ORDER BY day",
+    )
+    .bind(since)
+    .fetch_all(db)
+    .await?;
+    let services: Vec<_> = [("panel", "Hosting panel"), ("discord", "Discord bot")].into_iter().map(|(id,name)| {
+        let days: Vec<_> = service_days.iter().filter(|(service, ..)| service == id).collect();
+        let latest = days.last().copied();
+        let status = match id {
+            "panel" => "online",
+            _ if !super::discord::configured() => "unconfigured",
+            _ => latest.filter(|row| row.3 > Utc::now() - chrono::Duration::seconds(75))
+                .map_or("checking", |row| row.2.as_str()),
+        };
+        json!({"uuid":id,"name":name,"status":status,"checked_at":latest.map(|row|row.3),
+            "history":days.into_iter().map(|(_,day,_,_,online,offline)|json!({"day":day,"online":online,"offline":offline,"maintenance":0})).collect::<Vec<_>>()})
+    }).collect();
 
-    ApiResponse::new_serialized(json!({"nodes":nodes,"today":today}))
+    ApiResponse::new_serialized(json!({"nodes":nodes,"services":services,"today":today}))
         .with_header("Cache-Control", "public, max-age=10")
         .ok()
 }
@@ -69,6 +88,25 @@ pub(crate) async fn poll(state: &State) -> anyhow::Result<()> {
     let db = state.database.write();
     let slot = DateTime::<Utc>::from_timestamp(Utc::now().timestamp().div_euclid(30) * 30, 0)
         .ok_or_else(|| anyhow::anyhow!("invalid status sample time"))?;
+    for (service, status) in [
+        ("panel", "online"),
+        ("discord", super::discord::worker_status(state).await?),
+    ] {
+        sqlx::query(
+            "INSERT INTO service_availability_days (service,day,checked_at,status,online,offline)
+            VALUES ($1,$2,$3,$4,($4='online')::integer,($4='offline')::integer)
+            ON CONFLICT(service,day) DO UPDATE SET checked_at=$3,status=$4,
+              online=service_availability_days.online+EXCLUDED.online,
+              offline=service_availability_days.offline+EXCLUDED.offline
+            WHERE service_availability_days.checked_at<$3",
+        )
+        .bind(service)
+        .bind(slot.date_naive())
+        .bind(slot)
+        .bind(status)
+        .execute(db)
+        .await?;
+    }
     let nodes: Vec<(Uuid, bool)> =
         sqlx::query_as("SELECT uuid,maintenance_enabled FROM nodes ORDER BY uuid")
             .fetch_all(db)
@@ -107,6 +145,10 @@ pub(crate) async fn poll(state: &State) -> anyhow::Result<()> {
     }
     if slot.timestamp().rem_euclid(3600) == 0 {
         sqlx::query("DELETE FROM node_availability_days WHERE day<$1")
+            .bind(slot.date_naive() - chrono::Days::new(29))
+            .execute(db)
+            .await?;
+        sqlx::query("DELETE FROM service_availability_days WHERE day<$1")
             .bind(slot.date_naive() - chrono::Days::new(29))
             .execute(db)
             .await?;

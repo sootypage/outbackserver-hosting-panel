@@ -52,6 +52,127 @@ struct Domain {
     price: i32,
     #[serde(skip)]
     reservation: bool,
+    #[serde(skip)]
+    provider: String,
+    #[serde(skip)]
+    dns_zone_id: Option<String>,
+}
+
+struct CustomConfig {
+    endpoint: String,
+    token: String,
+    suffixes: Vec<String>,
+}
+
+static CUSTOM: LazyLock<Option<CustomConfig>> = LazyLock::new(|| {
+    let endpoint = reqwest::Url::parse(&std::env::var("OUTBACK_DNS_API_URL").ok()?).ok()?;
+    if !matches!(endpoint.scheme(), "http" | "https")
+        || endpoint.host_str().is_none()
+        || !endpoint.username().is_empty()
+        || endpoint.password().is_some()
+        || endpoint.query().is_some()
+        || endpoint.fragment().is_some()
+    {
+        return None;
+    }
+    let token = std::env::var("OUTBACK_DNS_API_TOKEN")
+        .ok()?
+        .trim()
+        .to_owned();
+    let suffixes: Vec<_> = std::env::var("OUTBACK_DNS_SUFFIXES")
+        .ok()?
+        .split(',')
+        .filter_map(hostname)
+        .filter(|suffix| suffix.len() <= 190)
+        .collect();
+    if token.is_empty() || suffixes.is_empty() {
+        return None;
+    }
+    Some(CustomConfig {
+        endpoint: endpoint.as_str().trim_end_matches('/').to_owned(),
+        token,
+        suffixes,
+    })
+});
+
+#[derive(Serialize)]
+pub(super) struct Offer<'a> {
+    suffix: &'a str,
+    price: i32,
+    #[serde(skip)]
+    provider: &'static str,
+    #[serde(skip)]
+    zone_id: Option<&'a str>,
+}
+
+fn offers(config: &[Settings], free: bool) -> Vec<Offer<'_>> {
+    let mut offers: Vec<_> = CUSTOM
+        .as_ref()
+        .into_iter()
+        .flat_map(|config| &config.suffixes)
+        .map(|suffix| Offer {
+            suffix,
+            price: 0,
+            provider: "custom",
+            zone_id: None,
+        })
+        .collect();
+    for config in config.iter().filter(|config| config.enabled) {
+        if offers.iter().any(|offer| offer.suffix == config.suffix) {
+            continue;
+        }
+        offers.push(Offer {
+            suffix: &config.suffix,
+            price: if free { 0 } else { config.price },
+            provider: "cloudflare",
+            zone_id: Some(&config.zone_id),
+        });
+    }
+    offers
+}
+
+pub(super) async fn free_offers(pool: &PgPool) -> Result<Value, sqlx::Error> {
+    Ok(json!(offers(&settings(pool).await?, true)))
+}
+
+#[derive(Deserialize)]
+pub(super) struct FreeSubdomain {
+    label: String,
+    suffix: String,
+}
+
+pub(super) async fn reserve_free_subdomain(
+    tx: &mut Transaction<'_, Postgres>,
+    order: Uuid,
+    user: Uuid,
+    request: FreeSubdomain,
+) -> Result<(), ApiResponse> {
+    let config: Vec<Settings> =
+        sqlx::query_as("SELECT * FROM dns_settings ORDER BY suffix FOR SHARE")
+            .fetch_all(&mut **tx)
+            .await?;
+    let offer = offers(&config, true)
+        .into_iter()
+        .find(|offer| offer.suffix == request.suffix)
+        .ok_or_else(|| invalid("Select an available hosting domain."))?;
+    let label = request.label.trim().to_ascii_lowercase();
+    if !label_ok(&label) {
+        return Err(invalid("Enter a valid subdomain label."));
+    }
+    let name = hostname(&format!("{label}.{}", offer.suffix))
+        .ok_or_else(|| invalid("Use a shorter subdomain label."))?;
+    let result = sqlx::query("INSERT INTO server_domains (uuid, shop_order_uuid, user_uuid, name, kind, status, provider,dns_zone_id)
+        SELECT $1,$2,$3,$4,'managed','pending',$5,$6
+        WHERE NOT EXISTS (SELECT 1 FROM nodes WHERE lower(server_hostname)=$4)
+        ON CONFLICT DO NOTHING")
+        .bind(Uuid::new_v4()).bind(order).bind(user).bind(name).bind(offer.provider).bind(offer.zone_id).execute(&mut **tx).await?;
+    if result.rows_affected() == 0 {
+        return Err(error(
+            StatusCode::CONFLICT,
+            "That subdomain is already in use.",
+        ));
+    }
+    Ok(())
 }
 
 fn error(status: StatusCode, message: &str) -> ApiResponse {
@@ -104,10 +225,17 @@ fn owner(server: &GetServer, user: &GetUser) -> Result<(), ApiResponse> {
     Ok(())
 }
 
-async fn settings(pool: &PgPool) -> Result<Option<Settings>, sqlx::Error> {
-    sqlx::query_as("SELECT * FROM dns_settings WHERE id = 1")
-        .fetch_optional(pool)
+async fn settings(pool: &PgPool) -> Result<Vec<Settings>, sqlx::Error> {
+    sqlx::query_as("SELECT * FROM dns_settings ORDER BY suffix,zone_id")
+        .fetch_all(pool)
         .await
+}
+
+fn cloudflare_zone<'a>(config: &'a [Settings], name: &str) -> Option<&'a Settings> {
+    config
+        .iter()
+        .filter(|zone| within(name, &zone.zone_name))
+        .max_by_key(|zone| zone.zone_name.len())
 }
 
 async fn provider<T: DeserializeOwned>(request: RequestBuilder) -> anyhow::Result<T> {
@@ -137,21 +265,28 @@ struct Record {
 }
 
 struct Zone<'a> {
-    id: &'a str,
+    url: String,
     token: &'a str,
 }
 
-impl Zone<'_> {
-    fn records_url(&self) -> String {
-        format!(
-            "https://api.cloudflare.com/client/v4/zones/{}/dns_records",
-            self.id
-        )
+impl<'a> Zone<'a> {
+    fn cloudflare(id: &str, token: &'a str) -> Self {
+        Self {
+            url: format!("https://api.cloudflare.com/client/v4/zones/{id}/dns_records"),
+            token,
+        }
+    }
+
+    fn custom(config: &'a CustomConfig) -> Self {
+        Self {
+            url: config.endpoint.clone(),
+            token: &config.token,
+        }
     }
 
     async fn records(&self, name: &str) -> anyhow::Result<Vec<Record>> {
         provider(
-            HTTP.get(self.records_url())
+            HTTP.get(&self.url)
                 .bearer_auth(self.token)
                 .query(&[("name.exact", name), ("per_page", "100")]),
         )
@@ -177,8 +312,8 @@ impl Zone<'_> {
             {
                 return Ok(());
             }
-            Some(record) => HTTP.patch(format!("{}/{}", self.records_url(), record.id)),
-            None => HTTP.post(self.records_url()),
+            Some(record) => HTTP.patch(self.record_url(&record.id)?),
+            None => HTTP.post(&self.url),
         };
         provider::<Value>(request.bearer_auth(self.token).json(&body)).await?;
         Ok(())
@@ -187,12 +322,24 @@ impl Zone<'_> {
     async fn remove(&self, records: &[Record], tag: &str) -> anyhow::Result<()> {
         for record in records.iter().filter(|r| r.comment.as_deref() == Some(tag)) {
             provider::<Value>(
-                HTTP.delete(format!("{}/{}", self.records_url(), record.id))
+                HTTP.delete(self.record_url(&record.id)?)
                     .bearer_auth(self.token),
             )
             .await?;
         }
         Ok(())
+    }
+
+    fn record_url(&self, id: &str) -> anyhow::Result<reqwest::Url> {
+        anyhow::ensure!(
+            !id.is_empty() && id != "." && id != "..",
+            "Invalid DNS record ID"
+        );
+        let mut url = reqwest::Url::parse(&self.url)?;
+        url.path_segments_mut()
+            .map_err(|_| anyhow::anyhow!("Invalid DNS API URL"))?
+            .push(id);
+        Ok(url)
     }
 }
 
@@ -207,14 +354,21 @@ struct SaveSettings {
 
 async fn admin_settings(state: GetState, permissions: GetPermissionManager) -> ApiResponseResult {
     permissions.has_admin_permission("settings.update")?;
-    let config = settings(state.database.write()).await?.map(|row| json!({
+    let config: Vec<_> = settings(state.database.write()).await?.into_iter().map(|row| json!({
         "zone_id": row.zone_id, "zone_name": row.zone_name, "suffix": row.suffix, "price": row.price,
         "enabled": row.enabled,
-    }));
+    })).collect();
     let nodes: Vec<(Uuid, String, String)> = sqlx::query_as(
         "SELECT uuid, name, server_hostname FROM nodes WHERE server_hostname IS NOT NULL ORDER BY name"
     ).fetch_all(state.database.read()).await?;
-    ApiResponse::new_serialized(json!({"configuration": config, "nodes": nodes})).ok()
+    let custom_suffixes = CUSTOM
+        .as_ref()
+        .map(|config| config.suffixes.as_slice())
+        .unwrap_or_default();
+    ApiResponse::new_serialized(
+        json!({"configurations": config, "nodes": nodes, "custom_suffixes": custom_suffixes}),
+    )
+    .ok()
 }
 
 async fn save_settings(
@@ -238,7 +392,10 @@ async fn save_settings(
     let suffix = hostname(&data.suffix)
         .filter(|s| s.len() <= 190)
         .ok_or_else(|| invalid("Enter the DNS suffix for customer subdomains."))?;
-    let current = settings(state.database.write()).await?;
+    let current: Option<Settings> = sqlx::query_as("SELECT * FROM dns_settings WHERE zone_id=$1")
+        .bind(&zone_id)
+        .fetch_optional(state.database.write())
+        .await?;
     let token = if let Some(token) = data.token.filter(|t| !t.trim().is_empty()) {
         let token = token.trim();
         if token.len() > 256
@@ -254,11 +411,6 @@ async fn save_settings(
     } else {
         return Err(invalid("Enter a Cloudflare API token."));
     };
-    if current.as_ref().is_some_and(|row| row.zone_id != zone_id) {
-        return Err(invalid(
-            "The connected zone ID is fixed so existing DNS records can continue to be managed.",
-        ));
-    }
     #[derive(Deserialize)]
     struct ZoneInfo {
         name: String,
@@ -277,17 +429,13 @@ async fn save_settings(
             "The subdomain suffix must be inside the connected zone.",
         ));
     }
-    let zone = Zone {
-        id: &zone_id,
-        token: &token,
-    };
+    let zone = Zone::cloudflare(&zone_id, &token);
     zone.records(&suffix).await.map_err(|_| unavailable())?;
     let encrypted = state.database.encrypt(token).await?;
     let result = sqlx::query(
-        "INSERT INTO dns_settings (id, zone_id, zone_name, suffix, token, price, enabled)
-         VALUES (1,$1,$2,$3,$4,$5,$6)
-         ON CONFLICT (id) DO UPDATE SET suffix=$3,token=$4,price=$5,enabled=$6
-         WHERE dns_settings.zone_id = $1",
+        "INSERT INTO dns_settings (zone_id, zone_name, suffix, token, price, enabled)
+         VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (zone_id) DO UPDATE SET zone_name=$2,suffix=$3,token=$4,price=$5,enabled=$6",
     )
     .bind(zone_id)
     .bind(zone_name)
@@ -296,13 +444,17 @@ async fn save_settings(
     .bind(data.price)
     .bind(data.enabled)
     .execute(state.database.write())
-    .await?;
-    if result.rows_affected() == 0 {
+    .await;
+    if result.as_ref().is_err_and(|err| {
+        err.as_database_error()
+            .is_some_and(|err| err.is_unique_violation())
+    }) {
         return Err(error(
             StatusCode::CONFLICT,
-            "A different zone was connected. Reload DNS settings.",
+            "That subdomain suffix is already configured.",
         ));
     }
+    result?;
     ApiResponse::new_serialized(json!({"connected": true})).ok()
 }
 
@@ -321,9 +473,7 @@ async fn publish_node(
 ) -> ApiResponseResult {
     permissions.has_admin_permission("settings.update")?;
     super::shop::interactive(auth, impersonator)?;
-    let config = settings(state.database.write())
-        .await?
-        .ok_or_else(|| invalid("Connect a DNS zone first."))?;
+    let config = settings(state.database.write()).await?;
     let mut tx = state.database.write().begin().await?;
     let name: Option<String> =
         sqlx::query_scalar("SELECT server_hostname FROM nodes WHERE uuid = $1 FOR UPDATE")
@@ -332,9 +482,8 @@ async fn publish_node(
             .await?
             .flatten();
     let name = name
-        .filter(|name| within(&name.to_ascii_lowercase(), &config.zone_name))
-        .ok_or_else(|| invalid("Set a public node subdomain inside the connected zone."))?
-        .to_ascii_lowercase();
+        .and_then(|name| hostname(&name))
+        .ok_or_else(|| invalid("Set a public node subdomain inside a configured DNS zone."))?;
 
     let kind = match data.ip {
         IpAddr::V4(ip)
@@ -359,10 +508,19 @@ async fn publish_node(
         }
         _ => return Err(invalid("Enter the node's public IPv4 or IPv6 address.")),
     };
-    let token = state.database.decrypt(config.token).await?;
-    let zone = Zone {
-        id: &config.zone_id,
-        token: &token,
+    let token;
+    let zone = if let Some(custom) = CUSTOM
+        .as_ref()
+        .filter(|custom| custom.suffixes.iter().any(|suffix| within(&name, suffix)))
+    {
+        Zone::custom(custom)
+    } else if let Some(config) = cloudflare_zone(&config, &name) {
+        token = state.database.decrypt(config.token.clone()).await?;
+        Zone::cloudflare(&config.zone_id, &token)
+    } else {
+        return Err(invalid(
+            "Set a public node subdomain inside a configured DNS zone.",
+        ));
     };
     let records = zone.records(&name).await.map_err(|_| unavailable())?;
     let tag = format!("calagopus-node-{id}");
@@ -406,20 +564,29 @@ async fn list_domains(state: GetState, server: GetServer, user: GetUser) -> ApiR
     .bind(user.uuid)
     .fetch_one(pool)
     .await?;
-    let offer = settings(pool)
-        .await?
-        .filter(|config| config.enabled)
-        .map(|config| json!({"suffix": config.suffix, "price": config.price}));
+    let config = settings(pool).await?;
+    let offers = offers(
+        &config,
+        server
+            .labels
+            .contains_key(shared::models::node::FREE_SERVER_LABEL),
+    );
     ApiResponse::new_serialized(json!({
-        "domains": domains, "credits": credits, "offer": offer, "target": node.server_hostname, "port": port,
+        "domains": domains, "credits": credits, "offer": offers.first(), "offers": offers, "target": node.server_hostname, "port": port,
     })).ok()
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum DomainRequest {
-    Managed { label: String, expected_price: i32 },
-    Custom { name: String },
+    Managed {
+        label: String,
+        expected_price: i32,
+        suffix: Option<String>,
+    },
+    Custom {
+        name: String,
+    },
 }
 
 async fn add_domain(
@@ -466,17 +633,26 @@ async fn add_domain(
             "Remove a domain before adding another. Each server can hold up to 10.",
         ));
     }
-    let config: Option<Settings> =
-        sqlx::query_as("SELECT * FROM dns_settings WHERE id = 1 FOR SHARE")
-            .fetch_optional(&mut *tx)
+    let config: Vec<Settings> =
+        sqlx::query_as("SELECT * FROM dns_settings ORDER BY suffix FOR SHARE")
+            .fetch_all(&mut *tx)
             .await?;
-    let (name, kind, status, price) = match data {
+    let free = server
+        .labels
+        .contains_key(shared::models::node::FREE_SERVER_LABEL);
+    let (name, kind, status, price, provider, zone_id) = match data {
         DomainRequest::Managed {
             label,
             expected_price,
+            suffix,
         } => {
-            let config = config
-                .filter(|config| config.enabled)
+            let config = offers(&config, free)
+                .into_iter()
+                .find(|offer| {
+                    suffix
+                        .as_deref()
+                        .is_none_or(|suffix| suffix == offer.suffix)
+                })
                 .ok_or_else(|| invalid("Managed subdomains are currently unavailable."))?;
             let label = label.trim().to_ascii_lowercase();
             if !label_ok(&label) {
@@ -491,17 +667,35 @@ async fn add_domain(
             }
             let name = hostname(&format!("{label}.{}", config.suffix))
                 .ok_or_else(|| invalid("Use a shorter subdomain name."))?;
-            (name, "managed", "pending", config.price)
+            if free {
+                let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM server_domains WHERE server_uuid=$1 AND kind='managed' AND status <> 'unavailable')")
+                    .bind(server.uuid).fetch_one(&mut *tx).await?;
+                if exists {
+                    return Err(invalid("A free server can have one hosting subdomain."));
+                }
+            }
+            (
+                name,
+                "managed",
+                "pending",
+                config.price,
+                config.provider,
+                config.zone_id,
+            )
         }
         DomainRequest::Custom { name } => {
             let name = hostname(&name)
                 .ok_or_else(|| invalid("Enter a domain name without a scheme, path, or port."))?;
-            if config.is_some_and(|row| within(&name, &row.suffix)) {
+            if config.iter().any(|row| within(&name, &row.suffix))
+                || CUSTOM.as_ref().is_some_and(|custom| {
+                    custom.suffixes.iter().any(|suffix| within(&name, suffix))
+                })
+            {
                 return Err(invalid(
                     "Use the managed subdomain form for a name in the panel's DNS namespace.",
                 ));
             }
-            (name, "custom", "pending", 0)
+            (name, "custom", "pending", 0, "cloudflare", None)
         }
     };
     if kind == "managed" {
@@ -520,9 +714,10 @@ async fn add_domain(
     }
     let id = Uuid::new_v4();
     let value: Option<Domain> = sqlx::query_as(
-        "INSERT INTO server_domains (uuid, server_uuid, user_uuid, name, kind, status, price, reservation)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$7 > 0) ON CONFLICT DO NOTHING RETURNING *"
+        "INSERT INTO server_domains (uuid, server_uuid, user_uuid, name, kind, status, price, reservation, provider,dns_zone_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$7 > 0,$8,$9) ON CONFLICT DO NOTHING RETURNING *"
     ).bind(id).bind(server.uuid).bind(user.uuid).bind(&name).bind(kind).bind(status).bind(price)
+     .bind(provider).bind(zone_id)
      .fetch_optional(&mut *tx).await?;
     let domain =
         value.ok_or_else(|| error(StatusCode::CONFLICT, "That domain name is already in use."))?;
@@ -794,20 +989,15 @@ pub(crate) async fn process_queue(state: &State) -> anyhow::Result<()> {
     let pool = state.database.write();
     sqlx::query("DELETE FROM server_domains WHERE server_uuid IS NULL AND (kind='custom' OR status='unavailable')")
         .execute(pool).await?;
-    let Some(config) = settings(pool).await? else {
-        return Ok(());
-    };
-    let token = state.database.decrypt(config.token).await?;
-    let zone = Zone {
-        id: &config.zone_id,
-        token: &token,
-    };
+    sqlx::query("DELETE FROM server_domains d USING shop_orders o WHERE o.uuid=d.shop_order_uuid AND o.status IN ('failed','expired','refund_required')")
+        .execute(pool).await?;
+    let config = settings(pool).await?;
     for _ in 0..5 {
         let mut tx = pool.begin().await?;
         let domain: Option<Domain> = sqlx::query_as(
             "SELECT d.* FROM server_domains d LEFT JOIN servers s ON s.uuid = d.server_uuid
              LEFT JOIN nodes n ON n.uuid = s.node_uuid
-             WHERE d.kind='managed' AND d.next_attempt <= now() AND (
+             WHERE d.kind='managed' AND d.shop_order_uuid IS NULL AND d.next_attempt <= now() AND (
                  d.server_uuid IS NULL OR d.status IN ('pending','deleting') OR
                  (d.status='active' AND d.target IS DISTINCT FROM CASE
                      WHEN s.allocation_uuid IS NOT NULL THEN n.server_hostname END)
@@ -817,7 +1007,33 @@ pub(crate) async fn process_queue(state: &State) -> anyhow::Result<()> {
         .await?;
         let Some(domain) = domain else { break };
         let mut operation = sqlx::Acquire::begin(&mut tx).await?;
-        match reconcile(&zone, &mut operation, &domain).await {
+        let token;
+        let zone = if domain.provider == "custom" {
+            CUSTOM
+                .as_ref()
+                .filter(|custom| {
+                    custom
+                        .suffixes
+                        .iter()
+                        .any(|suffix| within(&domain.name, suffix))
+                })
+                .map(Zone::custom)
+        } else if let Some(config) = match &domain.dns_zone_id {
+            Some(id) => config.iter().find(|zone| zone.zone_id == *id),
+            None => cloudflare_zone(&config, &domain.name),
+        } {
+            token = state.database.decrypt(config.token.clone()).await?;
+            Some(Zone::cloudflare(&config.zone_id, &token))
+        } else {
+            None
+        };
+        let outcome = match zone {
+            Some(zone) => reconcile(&zone, &mut operation, &domain).await,
+            None => Err(anyhow::anyhow!(
+                "DNS provider for this domain is unavailable"
+            )),
+        };
+        match outcome {
             Ok(()) => operation.commit().await?,
             Err(err) => {
                 operation.rollback().await?;

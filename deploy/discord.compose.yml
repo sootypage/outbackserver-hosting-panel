@@ -1,0 +1,35 @@
+services:
+  web:
+    environment:
+      OUTBACK_DISCORD_DEDICATED_WORKER: "true"
+      OUTBACK_DISCORD_BOT_TOKEN: ${OUTBACK_DISCORD_BOT_TOKEN:-}
+      OUTBACK_DISCORD_PUBLIC_KEY: ${OUTBACK_DISCORD_PUBLIC_KEY:-}
+      OUTBACK_DISCORD_APPLICATION_ID: ${OUTBACK_DISCORD_APPLICATION_ID:-}
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://127.0.0.1:8000/api/public/status"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+
+  discord:
+    image: ${OUTBACK_DISCORD_IMAGE:-${OUTBACK_PANEL_IMAGE:-outbackserver-panel:local}}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://panel:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db/panel
+      DATABASE_MIGRATE: "false"
+      REDIS_URL: redis://cache
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?Set APP_ENCRYPTION_KEY in .env}
+      APP_PRIMARY: "false"
+      APP_DISABLE_FRONTEND: "true"
+      OUTBACK_RUN_DISCORD_WORKER: "true"
+      OUTBACK_DISCORD_BOT_TOKEN: ${OUTBACK_DISCORD_BOT_TOKEN:-}
+      OUTBACK_DISCORD_PUBLIC_KEY: ${OUTBACK_DISCORD_PUBLIC_KEY:-}
+      OUTBACK_DISCORD_APPLICATION_ID: ${OUTBACK_DISCORD_APPLICATION_ID:-}
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/outback-discord-ready"]
+      interval: 5s
+      timeout: 2s
+      retries: 12

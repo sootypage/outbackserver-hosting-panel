@@ -9,7 +9,11 @@ export default async (
 ): Promise<z.infer<typeof serverDatabaseSchema>> => {
   const { data } = await axiosInstance.post(
     `/api/client/servers/${uuid}/databases`,
-    serializeForApi(serverDatabaseCreateSchema, databaseData),
+    serializeForApi(serverDatabaseCreateSchema, {
+      ...databaseData,
+      username: databaseData.username || undefined,
+      password: databaseData.password || undefined,
+    }),
   );
   return parseFromApi(serverDatabaseSchema, data.database);
 };

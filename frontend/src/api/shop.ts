@@ -3,7 +3,7 @@ import { axiosInstance } from '@/api/axios.ts';
 export type Category = 'minecraft' | 'game' | 'discord_bot' | 'website';
 export type Option = [id: string, name: string];
 export type Resources = { memory: number; disk: number; cpu: number };
-export type Upgrade = { id: string; name: string; price: number; resources: Resources };
+export type Upgrade = { id: string; name: string; price: number; resources: Resources; extra_ports?: number };
 export type Plan = Upgrade & { snapshots: number; databases?: number };
 export type Runtime = { id: string; name: string; versions: string[] };
 export type AdminRuntime = Runtime & { egg: string; image: string; startup: string; version_variable: string | null };
@@ -62,7 +62,7 @@ export const money = (cents: number, currency = 'aud') =>
     currencyDisplay: 'code',
   }).format(cents / 100);
 export const resourcesLabel = ({ memory, disk, cpu }: Resources) =>
-  `${memory} MiB RAM · ${disk} MiB disk · ${cpu}% CPU`;
+  `${(memory / 1024).toLocaleString()} GB RAM · ${(disk / 1024).toLocaleString()} GB disk · ${cpu}% CPU`;
 export const pending = (order: Order) => ['awaiting_payment', 'paid', 'launching'].includes(order.status);
 
 export const orderStatuses: Record<Order['status'], string> = {
@@ -82,6 +82,7 @@ export async function getShop() {
     orders: Order[];
     credits: number;
     free_server_claimed: boolean;
+    free_subdomains?: { suffix: string; price: number }[];
     card_enabled: boolean;
     currencies: Currency[];
   }>('/api/client/shop');
@@ -101,6 +102,7 @@ export async function buyServer(purchase: {
   payment: Payment | 'free';
   period: BillingPeriod;
   currency: string;
+  subdomain?: { label: string; suffix: string };
 }) {
   return (await axiosInstance.post<Order>('/api/client/shop/orders', purchase)).data;
 }
@@ -123,6 +125,13 @@ export async function adjustShopCredit(id: string, user: string, amount: number)
   return (await axiosInstance.post<{ credits: number }>('/api/admin/shop/credits', { id, user, amount })).data.credits;
 }
 
-export async function splitMinecraft(server: string, id: string, name: string, resources: Resources) {
-  return (await axiosInstance.post<Order>(`/api/client/servers/${server}/split`, { id, name, resources })).data;
+export async function splitMinecraft(
+  server: string,
+  id: string,
+  name: string,
+  resources: Resources,
+  allocation: string,
+) {
+  return (await axiosInstance.post<Order>(`/api/client/servers/${server}/split`, { id, name, resources, allocation }))
+    .data;
 }

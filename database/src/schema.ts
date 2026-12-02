@@ -30,6 +30,66 @@ export const shopProductsTable = pgTable('shop_products', {
   configuration: jsonb().notNull(),
 });
 
+export const supportTicketsTable = pgTable('support_tickets', {
+  uuid: uuid().primaryKey(),
+  user_uuid: uuid().notNull(),
+  subject: text().notNull(),
+  closed: boolean().default(false).notNull(),
+  created: timestamp({ withTimezone: true }).defaultNow().notNull(),
+  updated: timestamp({ withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index('support_tickets_user_idx').on(t.user_uuid, t.updated)]);
+
+export const supportMessagesTable = pgTable('support_messages', {
+  uuid: uuid().primaryKey(),
+  ticket_uuid: uuid().notNull().references(() => supportTicketsTable.uuid, { onDelete: 'cascade' }),
+  body: text().notNull(),
+  staff: boolean().notNull(),
+  created: timestamp({ withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index('support_messages_ticket_idx').on(t.ticket_uuid, t.created)]);
+
+export const discordLinksTable = pgTable('discord_links', {
+  discord_id: text().primaryKey(),
+  user_uuid: uuid().notNull(),
+  api_key: text().notNull(),
+});
+
+export const discordPairingsTable = pgTable('discord_pairings', {
+  code: uuid().primaryKey(),
+  discord_id: text().notNull().unique(),
+  expires: timestamp({ withTimezone: true }).notNull(),
+});
+
+export const discordChannelsTable = pgTable('discord_channels', {
+  guild_id: text().default('').notNull(),
+  event: text().notNull(),
+  channel_id: text().notNull(),
+}, (t) => [primaryKey({ columns: [t.guild_id, t.event] })]);
+
+export const discordNotificationsTable = pgTable('discord_notifications', {
+  guild_id: text().default('').notNull(),
+  event: text().notNull(),
+  reference: uuid().notNull(),
+  channel_id: text().notNull(),
+  attempts: integer().default(0).notNull(),
+  next_attempt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.guild_id, t.event, t.reference] }), index('discord_notifications_due_idx').on(t.next_attempt)]);
+
+export const serviceAvailabilityDaysTable = pgTable('service_availability_days', {
+  service: text().notNull(),
+  day: date().notNull(),
+  checked_at: timestamp({ withTimezone: true }).notNull(),
+  status: text().notNull(),
+  online: integer().default(0).notNull(),
+  offline: integer().default(0).notNull(),
+}, (t) => [primaryKey({ columns: [t.service, t.day] })]);
+
+export const discordWorkerStateTable = pgTable('discord_worker_state', {
+  id: integer().primaryKey(),
+  version: text().notNull(),
+  status: text().notNull(),
+  checked_at: timestamp({ withTimezone: true }).notNull(),
+});
+
 export const shopCreditEntriesTable = pgTable(
   'shop_credit_entries',
   {
@@ -164,15 +224,14 @@ export const bytea = customType<{
 export const dnsSettingsTable = pgTable(
   'dns_settings',
   {
-    id: integer().primaryKey(),
-    zone_id: varchar({ length: 32 }).notNull(),
+    zone_id: varchar({ length: 32 }).primaryKey(),
     zone_name: varchar({ length: 253 }).notNull(),
     suffix: varchar({ length: 253 }).notNull(),
     token: bytea().notNull(),
     price: integer().notNull(),
     enabled: boolean().default(true).notNull(),
   },
-  (table) => [check('dns_settings_singleton', sql`${table.id} = 1`)],
+  (table) => [uniqueIndex('dns_settings_suffix_idx').on(table.suffix)],
 );
 
 export const serverDomainsTable = pgTable(
@@ -180,6 +239,9 @@ export const serverDomainsTable = pgTable(
   {
     uuid: uuid().primaryKey(),
     server_uuid: uuid().references((): PgColumn => serversTable.uuid, { onDelete: 'set null' }),
+    shop_order_uuid: uuid().references(() => shopOrdersTable.uuid, { onDelete: 'cascade' }),
+    provider: text().default('cloudflare').notNull(),
+    dns_zone_id: varchar({ length: 32 }).references(() => dnsSettingsTable.zone_id),
     user_uuid: uuid().notNull(),
     name: varchar({ length: 253 }).notNull(),
     kind: text().notNull(),
@@ -1905,6 +1967,18 @@ export const serverDatabasesTable = pgTable(
     uniqueIndex('server_databases_server_uuid_database_idx').on(cols.server_uuid, cols.name),
   ],
 );
+
+export const serverDatabaseLinksTable = pgTable('server_database_links', {
+  uuid: uuid().primaryKey(),
+  server_uuid: uuid().notNull().references(() => serversTable.uuid, { onDelete: 'cascade' }),
+  owner_uuid: uuid().notNull(),
+  database_uuid: uuid().references(() => serverDatabasesTable.uuid, { onDelete: 'cascade' }),
+  external_url: bytea(),
+  label: varchar({ length: 100 }).notNull(),
+}, (t) => [
+  uniqueIndex('server_database_links_managed_idx').on(t.server_uuid, t.database_uuid),
+  check('server_database_links_source_check', sql`(${t.database_uuid} IS NULL) <> (${t.external_url} IS NULL)`),
+]);
 
 export const serverDatabaseInstancesTable = pgTable(
   'server_database_instances',

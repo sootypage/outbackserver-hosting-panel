@@ -7,6 +7,7 @@ import {
   CopyButton,
   Group,
   Loader,
+  Select,
   SimpleGrid,
   Stack,
   Table,
@@ -89,6 +90,7 @@ export default function ServerSubdomains() {
   const queryClient = useQueryClient();
   const queryKey = ['server', server.uuid, 'subdomains'];
   const [label, setLabel] = useState('');
+  const [suffix, setSuffix] = useState<string | null>(null);
   const [custom, setCustom] = useState('');
   const [removing, setRemoving] = useState<string | null>(null);
   const query = useQuery({
@@ -102,6 +104,8 @@ export default function ServerSubdomains() {
         : false,
   });
   const data = query.data;
+  const offers = data?.offers ?? (data?.offer ? [data.offer] : []);
+  const offer = offers.find((item) => item.suffix === suffix) ?? offers[0];
   const refresh = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey }),
@@ -112,7 +116,12 @@ export default function ServerSubdomains() {
     mutationFn: (action: { type: 'managed' | 'custom' } | { type: 'verify' | 'remove'; id: string }) => {
       switch (action.type) {
         case 'managed':
-          return addDomain(server.uuid, { kind: 'managed', label, expected_price: data?.offer?.price ?? 0 });
+          return addDomain(server.uuid, {
+            kind: 'managed',
+            label,
+            suffix: offer?.suffix,
+            expected_price: offer?.price ?? 0,
+          });
         case 'custom':
           return addDomain(server.uuid, { kind: 'custom', name: custom });
         case 'verify':
@@ -155,30 +164,39 @@ export default function ServerSubdomains() {
                 >
                   <Stack>
                     <Title order={3}>Hosting subdomain</Title>
-                    {data.offer ? (
+                    {offer ? (
                       <>
                         <Text size='sm'>
                           The panel creates the DNS record for you.{' '}
-                          {data.offer.price > 0
-                            ? `One-time price ${money(data.offer.price)} · Available credits ${money(data.credits)}`
+                          {offer.price > 0
+                            ? `One-time price ${money(offer.price)} · Available credits ${money(data.credits)}`
                             : 'Free to request.'}
                         </Text>
+                        {offers.length > 1 && (
+                          <Select
+                            label='Hosting domain'
+                            value={offer.suffix}
+                            allowDeselect={false}
+                            data={offers.map((item) => item.suffix)}
+                            onChange={setSuffix}
+                          />
+                        )}
                         <TextInput
                           label='Choose a name'
                           placeholder='survival'
                           required
                           maxLength={63}
-                          description={`Your address will end in .${data.offer.suffix}.`}
+                          description={`Your address will end in .${offer.suffix}.`}
                           value={label}
                           onChange={(event) => setLabel(event.currentTarget.value)}
                         />
                         <Group>
                           <Button
                             type='submit'
-                            disabled={!ready || mutation.isPending || data.credits < data.offer.price}
+                            disabled={!ready || mutation.isPending || data.credits < offer.price}
                             loading={mutation.isPending && mutation.variables.type === 'managed'}
                           >
-                            {data.offer.price ? `Buy for ${money(data.offer.price)}` : 'Request subdomain'}
+                            {offer.price ? `Buy for ${money(offer.price)}` : 'Request subdomain'}
                           </Button>
                         </Group>
                       </>

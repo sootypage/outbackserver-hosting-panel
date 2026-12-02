@@ -1,6 +1,7 @@
 import { faExternalLink, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { ModalProps } from '@mantine/core';
+import { Link } from 'react-router';
 import Button from '@/elements/buttons/Button.tsx';
 import CopyOnClick from '@/elements/CopyOnClick.tsx';
 import Alert from '@/elements/feedback/Alert.tsx';
@@ -60,13 +61,22 @@ export default function SshDetailsModal({ ...props }: ModalProps) {
           </Alert>
         )}
 
+        <p className='col-span-4 text-sm text-(--mantine-color-dimmed)'>
+          Add your public key in{' '}
+          <Link to='/account/ssh-keys' className='underline'>
+            Account → SSH Keys
+          </Link>{' '}
+          once. Select the matching private key as your identity in the SSH client. Each server has its own username on
+          the node’s shared host and port.
+        </p>
+
         <CopyOnClick
-          content={`ssh ${user!.username}.${server.uuidShort}@${server.sftpHost} -p ${server.sftpPort}`}
+          content={`ssh -i ~/.ssh/id_ed25519 -p ${server.sftpPort} ${user!.username}.${server.uuidShort}@${server.sftpHost}`}
           className='col-span-4 text-left'
         >
           <TextInput
             label={t('pages.server.console.modal.sshDetails.form.command', {})}
-            value={`ssh ${user!.username}.${server.uuidShort}@${displayHost} -p ${server.sftpPort}`}
+            value={`ssh -i ~/.ssh/id_ed25519 -p ${server.sftpPort} ${user!.username}.${server.uuidShort}@${displayHost}`}
             className='pointer-events-none'
             readOnly
           />

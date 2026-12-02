@@ -113,6 +113,8 @@ struct Upgrade {
     name: String,
     price: i32,
     resources: Resources,
+    #[serde(default)]
+    extra_ports: i32,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -145,6 +147,8 @@ pub(super) struct Configuration {
     pub(super) name: String,
     pub(super) product: String,
     #[serde(default)]
+    requires_hostname: bool,
+    #[serde(default)]
     free: bool,
     category: Category,
     egg: Uuid,
@@ -158,7 +162,11 @@ pub(super) struct Configuration {
     #[serde(default)]
     databases: i32,
     #[serde(default)]
+    extra_ports: i32,
+    #[serde(default)]
     split_parent: Option<Uuid>,
+    #[serde(default)]
+    split_uses_spare: bool,
     #[serde(default)]
     checkout_base: Option<String>,
     #[serde(default)]
@@ -323,6 +331,7 @@ async fn catalog(
         "products": items, "regions": regions(pool).await?, "credits": credits,
         "card_enabled": stripe_key().is_some(), "orders": orders.iter().map(Order::summary).collect::<Vec<_>>(),
         "currencies": billing::currencies(pool).await?, "free_server_claimed": free_server_claimed(pool, user.uuid).await?,
+        "free_subdomains": super::dns::free_offers(pool).await?,
     })).ok()
 }
 
@@ -398,6 +407,7 @@ async fn save_product(
         if !ids.insert(upgrade.id)
             || !name_ok(&upgrade.name)
             || !(0..=MAX_PRICE).contains(&upgrade.price)
+            || !(0..=20).contains(&upgrade.extra_ports)
             || !upgrade.resources.sane(zero)
         {
             return Err(invalid(
@@ -628,6 +638,7 @@ struct Purchase {
     name: String,
     expected_amount: i32,
     payment: Payment,
+    subdomain: Option<super::dns::FreeSubdomain>,
     #[serde(default)]
     period: Period,
     #[serde(default = "billing::aud")]
@@ -692,6 +703,11 @@ async fn purchase(
     } else if request.payment == Payment::Free {
         return Err(invalid("Select a payment method for this plan."));
     }
+    if request.subdomain.is_some() && !product.free {
+        return Err(invalid(
+            "Choose a subdomain from the server's Subdomains tab after purchase.",
+        ));
+    }
     let runtime = product
         .runtimes
         .iter()
@@ -708,6 +724,7 @@ async fn purchase(
     let mut resources = plan.resources;
     let mut monthly = plan.price;
     let mut billed_upgrades = Vec::new();
+    let mut extra_ports = 0;
     let mut selected = HashSet::new();
     for upgrade_id in &request.upgrades {
         let upgrade = product
@@ -716,11 +733,13 @@ async fn purchase(
             .find(|upgrade| upgrade.id == *upgrade_id && selected.insert(upgrade.id))
             .ok_or_else(|| invalid("An upgrade is unavailable or selected more than once."))?;
         monthly += upgrade.price;
+        extra_ports += upgrade.extra_ports;
         billed_upgrades.push(BilledUpgrade {
             id: upgrade.id,
             name: upgrade.name.clone(),
             price: upgrade.price,
             resources: upgrade.resources,
+            extra_ports: upgrade.extra_ports,
             cancel_at: None,
             ended: false,
         });
@@ -739,6 +758,7 @@ async fn purchase(
         ));
     }
     if amount > MAX_PRICE
+        || extra_ports > 20
         || !resources.sane(Resources {
             memory: 128,
             disk: 128,
@@ -759,6 +779,7 @@ async fn purchase(
         name: request.name.trim().to_owned(),
         product: product.name.clone(),
         free: product.free,
+        requires_hostname: request.subdomain.is_some(),
         category: product.category,
         egg: runtime.egg,
         image: runtime.image.clone(),
@@ -773,7 +794,9 @@ async fn purchase(
         resources,
         snapshots: plan.snapshots,
         databases: plan.databases,
+        extra_ports,
         split_parent: None,
+        split_uses_spare: false,
         checkout_base: if card {
             let settings = state.settings.get().await?;
             Some(settings.app.url.trim_end_matches('/').to_owned())
@@ -813,6 +836,9 @@ async fn purchase(
     .bind(status)
     .fetch_one(&mut *tx)
     .await?;
+    if let Some(subdomain) = request.subdomain {
+        super::dns::reserve_free_subdomain(&mut tx, order.uuid, user.uuid, subdomain).await?;
+    }
     if request.payment == Payment::Credits {
         sqlx::query("INSERT INTO shop_credit_entries (uuid, user_uuid, amount) VALUES ($1,$2,$3)")
             .bind(order.uuid)
@@ -983,14 +1009,18 @@ async fn candidate(
         let match_allocation = sqlx::query_scalar::<_, Uuid>(
             "SELECT a.uuid FROM node_allocations a JOIN nodes n ON n.uuid = a.node_uuid
              WHERE a.node_uuid = $1 AND NOT n.maintenance_enabled
+               AND (NOT $9 OR n.server_hostname IS NOT NULL)
                AND EXISTS (SELECT 1 FROM node_availability h WHERE h.node_uuid=n.uuid
                            AND h.status='online' AND h.checked_at >= now()-interval '75 seconds')
                AND n.hosting_kind IN ('everything', $7)
                AND ($3 OR n.deployment_enabled)
-               AND NOT EXISTS (SELECT 1 FROM server_allocations s WHERE s.allocation_uuid = a.uuid)
+               AND (($8::uuid IS NULL AND NOT EXISTS (SELECT 1 FROM server_allocations s WHERE s.allocation_uuid = a.uuid))
+                 OR ($8 IS NOT NULL AND a.uuid = $6 AND EXISTS (
+                   SELECT 1 FROM server_allocations s JOIN servers p ON p.uuid = s.server_uuid
+                   WHERE p.uuid=$8 AND s.allocation_uuid=a.uuid AND s.uuid IS DISTINCT FROM p.allocation_uuid)))
                AND NOT EXISTS (SELECT 1 FROM shop_orders o WHERE o.status IN ('awaiting_payment', 'paid')
                  AND o.uuid IS DISTINCT FROM $2 AND o.configuration->>'allocation' = a.uuid::text)
-               AND ($3 OR (
+               AND (
                  (n.memory = 0 OR n.memory >= $4
                      + COALESCE((SELECT sum(memory + memory_overhead) FROM servers WHERE node_uuid = n.uuid), 0)
                      + COALESCE((SELECT sum((o.configuration->'resources'->>'memory')::bigint) FROM shop_orders o
@@ -1001,11 +1031,15 @@ async fn candidate(
                      + COALESCE((SELECT sum((o.configuration->'resources'->>'disk')::bigint) FROM shop_orders o
                          WHERE o.status IN ('awaiting_payment', 'paid') AND o.uuid IS DISTINCT FROM $2
                            AND o.configuration->>'node' = n.uuid::text AND o.configuration->>'split_parent' IS NULL), 0))
-               ))
+               )
              ORDER BY (a.uuid = $6) DESC NULLS LAST, a.port, a.uuid LIMIT 1",
         ).bind(node).bind(order_id).bind(config.split_parent.is_some())
-            .bind(config.resources.memory).bind(config.resources.disk).bind(config.allocation)
+            .bind(if config.split_parent.is_some() { 0 } else { config.resources.memory })
+            .bind(if config.split_parent.is_some() { 0 } else { config.resources.disk })
+            .bind(config.allocation)
             .bind(config.category.node_kind())
+            .bind(config.split_parent.filter(|_| config.split_uses_spare))
+            .bind(config.requires_hostname)
             .fetch_optional(state.database.write()).await?;
         if let Some(allocation) = match_allocation
             && let Some(candidate) = Node::by_uuid_optional(&state.database, node).await?
@@ -1021,6 +1055,18 @@ async fn provision(state: &State, order: &Order) -> anyhow::Result<()> {
     let config = &order.configuration;
     let mut lock = state.database.write().begin().await?;
     lock_capacity(&mut lock).await?;
+    if config.split_uses_spare {
+        let still_spare: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM server_allocations a JOIN servers s ON s.uuid=a.server_uuid
+             WHERE s.uuid=$1 AND a.allocation_uuid=$2 AND a.uuid IS DISTINCT FROM s.allocation_uuid)",
+        ).bind(config.split_parent).bind(config.allocation).fetch_one(&mut *lock).await?;
+        if !still_spare {
+            sqlx::query("UPDATE shop_orders SET status='failed',configuration=configuration-'variables' WHERE uuid=$1 AND status='paid'")
+                .bind(order.uuid).execute(&mut *lock).await?;
+            lock.commit().await?;
+            return Ok(());
+        }
+    }
     let (node, allocation) = candidate(state, config, Some(order.uuid))
         .await?
         .ok_or_else(|| anyhow::anyhow!("no available hosting capacity"))?;
@@ -1052,6 +1098,9 @@ async fn provision(state: &State, order: &Order) -> anyhow::Result<()> {
             "true".into(),
         );
     }
+    if config.extra_ports > 0 {
+        labels.insert(shared::models::node::SHOP_PORTS_LABEL.into(), "true".into());
+    }
     let limits = config.resources.limits();
     Server::create_for_shop(
         state,
@@ -1076,7 +1125,12 @@ async fn provision(state: &State, order: &Order) -> anyhow::Result<()> {
             trash: None,
             hugepages_passthrough_enabled: false,
             kvm_passthrough_enabled: false,
-            feature_limits: ApiServerFeatureLimits::new(0, config.databases, config.snapshots, 5),
+            feature_limits: ApiServerFeatureLimits::new(
+                1 + config.extra_ports,
+                config.databases,
+                config.snapshots,
+                5,
+            ),
             variables: config
                 .variables
                 .iter()
@@ -1086,6 +1140,7 @@ async fn provision(state: &State, order: &Order) -> anyhow::Result<()> {
         ShopServerProvision {
             order: order.uuid,
             split_parent,
+            move_allocation: config.split_uses_spare,
         },
     )
     .await?;
@@ -1137,6 +1192,15 @@ async fn launch(state: &State, order: &Order) -> anyhow::Result<()> {
             order.configuration.terms.as_ref(),
         )
         .await?;
+    }
+    if order.configuration.requires_hostname {
+        sqlx::query("UPDATE server_domains SET server_uuid=$1, shop_order_uuid=NULL WHERE shop_order_uuid=$2")
+            .bind(server_id).bind(order.uuid).execute(&mut *tx).await?;
+    }
+    if order.amount > 0 && order.configuration.split_parent.is_none() {
+        sqlx::query("INSERT INTO discord_notifications (guild_id,event,reference,channel_id)
+                     SELECT guild_id,event,$1,channel_id FROM discord_channels WHERE event='server_purchase' ON CONFLICT DO NOTHING")
+            .bind(server_id).execute(&mut *tx).await?;
     }
     sqlx::query(
         "UPDATE shop_orders SET status = 'complete', configuration = configuration - 'variables'
@@ -1221,6 +1285,7 @@ pub(super) struct SplitRequest {
     id: Uuid,
     name: String,
     resources: Resources,
+    allocation: Uuid,
 }
 
 pub(super) async fn split(
@@ -1247,7 +1312,7 @@ pub(super) async fn split(
         })
     {
         return Err(invalid(
-            "Enter a name and at least 1024 MiB RAM, 1024 MiB disk, and 50% CPU.",
+            "Enter a name and select at least 1 GB RAM, 1 GB disk, and 50% CPU.",
         ));
     }
     let mut tx = state.database.write().begin().await?;
@@ -1284,6 +1349,15 @@ pub(super) async fn split(
         ));
     }
     let node = server.node.fetch_cached(&state.database).await?;
+    let spare: Uuid = sqlx::query_scalar(
+        "SELECT sa.allocation_uuid FROM server_allocations sa JOIN servers s ON s.uuid=sa.server_uuid
+         WHERE sa.uuid=$1 AND s.uuid=$2 AND sa.uuid IS DISTINCT FROM s.allocation_uuid",
+    )
+    .bind(request.allocation)
+    .bind(server.uuid)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| invalid("Select a spare IP and port already assigned to this server."))?;
     let variables = shared::models::server_variable::ServerVariable::all_by_server_uuid_egg_uuid(
         &state.database,
         server.uuid,
@@ -1294,6 +1368,7 @@ pub(super) async fn split(
         name: request.name.trim().to_owned(),
         product: "Minecraft split".to_owned(),
         free: false,
+        requires_hostname: false,
         category: Category::Minecraft,
         egg: server.egg.uuid,
         image: server.image.to_string(),
@@ -1306,17 +1381,19 @@ pub(super) async fn split(
         resources: request.resources,
         snapshots: 0,
         databases: 0,
+        extra_ports: 0,
         split_parent: Some(server.uuid),
+        split_uses_spare: true,
         checkout_base: None,
         node: None,
-        allocation: None,
+        allocation: Some(spare),
         terms: None,
         renewal: None,
     };
     let (node, allocation) = candidate(&state, &config, None).await?.ok_or_else(|| {
         error(
             StatusCode::CONFLICT,
-            "This node has no free port for the new server.",
+            "The spare allocation or its node is unavailable for a split.",
         )
     })?;
     config.node = Some(node);

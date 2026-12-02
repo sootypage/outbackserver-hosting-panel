@@ -134,9 +134,10 @@ mod post {
 
         let egg_configuration = server.egg_configuration(&state.database).await?;
 
-        if !egg_configuration
-            .config_allocations
-            .is_some_and(|config| config.user_self_assign.enabled)
+        if !server.allows_shop_port_allocation()
+            && !egg_configuration
+                .config_allocations
+                .is_some_and(|config| config.user_self_assign.enabled)
         {
             return ApiResponse::error("self-assigning allocations is not enabled for this server")
                 .with_status(StatusCode::EXPECTATION_FAILED)

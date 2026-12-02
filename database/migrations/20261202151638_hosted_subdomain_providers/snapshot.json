@@ -1,0 +1,124 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "0604917c-4083-4cae-b3ec-fdfb646d2384",
+  "prevIds": [
+    "ddf1716b-7edf-4774-b53b-935c7cabeb0d"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "server_domains",
+        "shop_order_uuid"
+      ],
+      "writes": [
+        "s|col|public.server_domains.shop_order_uuid",
+        "n|col|public.server_domains.shop_order_uuid",
+        "e|col|public.server_domains.shop_order_uuid"
+      ],
+      "reads": [
+        "n|tbl|public.server_domains",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "server_domains",
+        "provider"
+      ],
+      "writes": [
+        "s|col|public.server_domains.provider",
+        "n|col|public.server_domains.provider",
+        "e|col|public.server_domains.provider"
+      ],
+      "reads": [
+        "n|tbl|public.server_domains",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "server_domains"
+      ],
+      "writes": [
+        "s|fk|public.server_domains.server_domains_shop_order_uuid_shop_orders_uuid_fkey",
+        "n|fk|public.server_domains.server_domains_shop_order_uuid_shop_orders_uuid_fkey",
+        "e|fk|public.server_domains.server_domains_shop_order_uuid_shop_orders_uuid_fkey",
+        "n|con|public.server_domains.server_domains_shop_order_uuid_shop_orders_uuid_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.server_domains",
+        "n|sch|public",
+        "n|tbl|public.shop_orders",
+        "n|sch|public",
+        "n|col|public.server_domains.shop_order_uuid",
+        "n|col|public.shop_orders.uuid",
+        "e|uniqueness|public.shop_orders.uuid"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "server_domains",
+        "name": "shop_order_uuid",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "server_domains",
+        "name": "provider",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'cloudflare'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "server_domains",
+        "name": "server_domains_shop_order_uuid_shop_orders_uuid_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "shop_order_uuid"
+        ],
+        "schemaTo": "public",
+        "tableTo": "shop_orders",
+        "columnsTo": [
+          "uuid"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

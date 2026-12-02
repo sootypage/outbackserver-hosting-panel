@@ -1,6 +1,7 @@
 import { faExternalLink, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { ModalProps } from '@mantine/core';
+import { Link } from 'react-router';
 import Button from '@/elements/buttons/Button.tsx';
 import CopyOnClick from '@/elements/CopyOnClick.tsx';
 import Alert from '@/elements/feedback/Alert.tsx';
@@ -59,6 +60,13 @@ export default function SftpDetailsModal({ ...props }: ModalProps) {
             {t('common.alert.passwordAuthUnavailable', {})}
           </Alert>
         )}
+        <p className='col-span-4 text-sm text-(--mantine-color-dimmed)'>
+          Add your public key once in{' '}
+          <Link className='underline' to='/account/ssh-keys'>
+            Account → SSH Keys
+          </Link>
+          . Use the private key as the identity in your SFTP client, together with the host, port and username above.
+        </p>
       </div>
 
       <ModalFooter>

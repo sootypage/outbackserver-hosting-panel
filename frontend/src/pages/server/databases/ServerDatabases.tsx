@@ -16,6 +16,7 @@ import { useServerCan } from '@/plugins/usePermissions.ts';
 import { useTranslations } from '@/providers/TranslationProvider.tsx';
 import { useServerStore } from '@/stores/server.ts';
 import DatabaseActionBar from './DatabaseActionBar.tsx';
+import DatabaseLinks from './DatabaseLinks.tsx';
 import DatabaseRow from './DatabaseRow.tsx';
 import DatabasesSubNavigation from './DatabasesSubNavigation.tsx';
 import ServerDatabaseInstances from './instances/ServerDatabaseInstances.tsx';
@@ -49,7 +50,7 @@ export default function ServerDatabases() {
     selectionAreaProps,
   } = useTableSelection({ items: data?.data, shortcuts: canDelete });
 
-  if (settled && !classicRelevant && agentRelevant) {
+  if (settled && !classicRelevant && agentRelevant && (!server.isOwner || !canReadClassic)) {
     return <ServerDatabaseInstances />;
   }
 
@@ -177,6 +178,7 @@ export default function ServerDatabases() {
           </Table>
         </SelectionArea>
       </DatabasesSubNavigation>
+      {server.isOwner && canReadClassic && <DatabaseLinks key={server.uuid} server={server.uuid} />}
     </ServerContentContainer>
   );
 }

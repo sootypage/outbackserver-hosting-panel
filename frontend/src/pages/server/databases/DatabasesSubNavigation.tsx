@@ -26,7 +26,7 @@ export default function DatabasesSubNavigation({ children }: { children?: ReactN
           name: t('pages.server.databases.title', {}),
           icon: faDatabase,
           link: `/server/${server.uuidShort}/databases`,
-          hidden: !classicRelevant,
+          hidden: !classicRelevant && !server.isOwner,
         },
         {
           name: t('pages.server.databases.instance.title', {}),

@@ -36,7 +36,7 @@ export default function HostingUpdates() {
       {query.data && !query.data.repository && (
         <Alert title='Connect your GitHub repository'>
           Set <Code>OUTBACK_RELEASE_REPOSITORY</Code> to your repository’s owner/name in the panel deployment, then
-          restart it. Published releases appear here for the panel, Wings nodes and database agents.
+          restart it. Published releases appear here for the panel, Discord worker, Wings nodes and database agents.
         </Alert>
       )}
       {query.data?.repository && (
@@ -59,7 +59,8 @@ export default function HostingUpdates() {
                     <div>
                       <Title order={3}>{item.name}</Title>
                       <Text c='dimmed' size='sm'>
-                        {labels[item.component]} · {item.current ?? 'Installed version not reported'}
+                        {item.target === 'discord' ? 'Discord worker' : labels[item.component]} ·{' '}
+                        {item.current ?? 'Installed version not reported'}
                       </Text>
                     </div>
                     <Badge color={busy ? 'blue' : item.release ? 'orange' : 'teal'}>

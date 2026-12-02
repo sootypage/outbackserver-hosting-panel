@@ -23,6 +23,13 @@ async fn main() {
         .await
         .unwrap_or_else(shared::utils::handle_startup_error);
 
+    if std::env::var("OUTBACK_RUN_DISCORD_WORKER").as_deref() == Ok("true") {
+        backend::run_discord_worker(state)
+            .await
+            .unwrap_or_else(shared::utils::handle_startup_error);
+        return;
+    }
+
     let router = state
         .app_router
         .read()

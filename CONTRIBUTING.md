@@ -1,60 +1,41 @@
-# Contributing to Calagopus Panel
+# Contributing to OutbackServer Hosting
 
-Thanks for taking the time to contribute. This document covers how to propose and submit changes; see [DEVELOPMENT.md](./DEVELOPMENT.md) for setting up a local environment.
+OutbackServer Hosting welcomes bug fixes, documentation improvements, and features for the panel, node installer, and Discord worker. The development guide covers local setup for the Rust backend, React frontend, and PostgreSQL. [Development setup](DEVELOPMENT.md)
 
-## Before you start
+## Report a bug or propose a feature
 
-- For small fixes (typos, obvious bugs, small refactors), just open a PR.
-- For anything larger, e.g. new features, breaking changes, architectural changes, open an issue first, or bring it up in [Discord](https://discord.gg/uSM8tvTxBV). This avoids wasted work if the change doesn't fit the project's direction.
-- Security vulnerabilities should **not** go through a public issue or PR; see [SECURITY.md](./SECURITY.md).
+- For a bug, include the affected component and version, your operating system or installation method, steps to reproduce, and what you expected to happen. Remove secrets from logs and screenshots. [GitHub issues](https://github.com/sootypage/outbackserver-hosting-panel/issues)
+- Open a pull request directly for small fixes. For features, breaking changes, or changes to deployment, open an issue first so maintainers can discuss the approach with you.
+- Report suspected vulnerabilities privately. [Security policy](SECURITY.md)
 
-## AI / LLM usage
+## Prepare your change
 
-We do not accept PRs that are written, in whole or in part, by AI or LLM tools (e.g. ChatGPT, Claude, Copilot, Cursor, etc.). This includes generated code. Generated commit messages, and generated PR descriptions are generally fine.
+- Fork the repository, branch from `main`, and keep the pull request focused on one change.
+- Follow the existing conventions in the code you touch. Update relevant documentation when the change affects installation, configuration, or user workflows.
+- For database changes, update the Drizzle schema in `database/` and include a new migration. Preserve migrations that have already shipped and check that an existing database can upgrade.
+- For interface text, edit `frontend/src/translations.ts` and run `pnpm build:translations` from `frontend/` to regenerate `en.json`. Other locale files are managed through the translation workflow.
 
-- PRs found to contain AI/LLM-generated contributions will be rejected, regardless of how small the AI-generated portion is.
-- You're welcome to use AI tools to help you learn or research (e.g. asking how something works), as long as the actual contribution is your own understanding and work.
-- Maintainers may ask you to explain any part of your change. Being unable to explain your own PR is grounds for rejection, independent of whether AI was used.
+## Run the checks
 
-We enforce this because reviewing unreviewed, AI-generated code costs maintainers significantly more time than reviewing code a contributor understands and stands behind, and because low-effort AI-generated PRs have become a recurring drain on open source projects.
-
-## Making changes
-
-- Keep PRs focused. A PR should do one thing; unrelated changes makes review harder and should be a separate PR.
-- Match the existing code style in the area you're touching rather than introducing a new pattern.
-- If you're touching both frontend and backend for one feature, that's fine in one PR, but avoid mixing in changes to unrelated parts of the codebase.
-
-### Translations
-
-Only edit `frontend/src/translations.ts` by hand, and run `pnpm build:translations` to update `en.json`. All other locale files are managed through [Crowdin](https://crowdin.com/project/calagopus) and updated by an automated PR. Don't hand-edit or add translated strings for other languages.
-
-### Database changes
-
-Schema changes go through a Drizzle migration in `database/`. Don't edit existing migrations that have already been merged.
-
-## Before opening a PR
-
-Run the same checks CI runs:
+For backend changes, run these from the repository root after local setup.
 
 ```bash
-# Backend
-cargo fmt
+cargo fmt -- --check
 cargo clippy
-
-# Frontend
-cd frontend
-pnpm fmt
-pnpm lint:fix
 ```
 
-Alternatively, you can set up the git commit hook to automatically handle the frontend portion. Do this by running `git config core.hooksPath '.hooks'`.
+For frontend changes, run these from `frontend/`.
 
-## Commit messages & PR description
+```bash
+pnpm typecheck
+pnpm lint
+pnpm fmt:check
+```
 
-- Write commit messages in the imperative mood (`fix ...`, `add ...`, `refactor ...`), describing what the commit does.
-- Fill out the PR template: what changed, why, and how you tested it. Include screenshots or a short recording for UI changes.
+Exercise the affected workflow locally. Include the commands you ran and any relevant screenshots or recordings in the pull request.
 
-## Review
+## Submit a pull request
 
-- A maintainer will review your PR. Expect requested changes on first pass for larger contributions.
-- Keep the PR up to date with `main` if conflicts come up; prefer rebasing over merge commits for that.
+Target `main` and use the pull request template to explain what changed, why it changed, and how you verified it. Link any related issue and call out changes to configuration, migrations, or upgrade steps.
+
+Contributions must be your own work. AI tools may assist with research, commit messages, or pull request descriptions. Maintainers may ask you to explain any part of the contribution during review.

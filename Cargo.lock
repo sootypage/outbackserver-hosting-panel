@@ -967,6 +967,7 @@ dependencies = [
  "database-migrator",
  "db-agent-api",
  "dialoguer",
+ "ed25519-dalek",
  "futures-util",
  "garde",
  "hex",

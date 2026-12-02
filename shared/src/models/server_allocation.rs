@@ -101,7 +101,20 @@ impl ServerAllocation {
     ) -> Result<uuid::Uuid, crate::database::DatabaseError> {
         let egg_configuration = server.egg_configuration(&state.database).await?;
 
-        let Some(config_allocations) = egg_configuration.config_allocations else {
+        let bounds = egg_configuration
+            .config_allocations
+            .filter(|config| config.user_self_assign.enabled)
+            .map(|config| {
+                (
+                    i32::from(config.user_self_assign.start_port),
+                    i32::from(config.user_self_assign.end_port),
+                )
+            });
+        let Some((start_port, end_port)) = bounds.or_else(|| {
+            server
+                .allows_shop_port_allocation()
+                .then_some((1024, 65535))
+        }) else {
             return Err(anyhow::Error::new(
                 crate::response::DisplayError::new(
                     "no egg allocation configuration found, cannot auto-assign allocation",
@@ -112,8 +125,6 @@ impl ServerAllocation {
         };
 
         let ip = server.allocation.as_ref().map(|a| a.allocation.ip);
-        let start_port = config_allocations.user_self_assign.start_port as i32;
-        let end_port = config_allocations.user_self_assign.end_port as i32;
 
         let candidate_ips: Vec<sqlx::types::ipnetwork::IpNetwork> = sqlx::query_scalar(
             r#"
@@ -177,6 +188,8 @@ impl ServerAllocation {
                     AND ($3 IS NULL OR node_allocations.ip = $3)
                     AND node_allocations.port BETWEEN $4 AND $5
                     AND server_allocations.uuid IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM shop_orders o WHERE o.status IN ('awaiting_payment','paid')
+                                    AND o.configuration->>'allocation' = node_allocations.uuid::text)
                     AND NOT (node_allocations.uuid = ANY($6))
                 ORDER BY RANDOM()
                 LIMIT 1

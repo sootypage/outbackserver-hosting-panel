@@ -101,6 +101,7 @@ impl NodeHostingKind {
 
 pub const SERVER_WORKLOAD_LABEL: &str = "calagopus.shop.category";
 pub const FREE_SERVER_LABEL: &str = "outbackserver.shop.free";
+pub const SHOP_PORTS_LABEL: &str = "outbackserver.shop.extra_ports";
 
 fn validate_server_hostname(
     host: &compact_str::CompactString,

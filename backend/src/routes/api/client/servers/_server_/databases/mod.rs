@@ -4,6 +4,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 mod _database_;
 mod hosts;
 mod instances;
+mod links;
 
 mod get {
     use axum::{extract::Query, http::StatusCode};
@@ -123,6 +124,10 @@ mod post {
         #[garde(length(chars, min = 3, max = 31), pattern("^[a-zA-Z0-9_]+$"))]
         #[schema(min_length = 3, max_length = 31, pattern = "^[a-zA-Z0-9_]+$")]
         name: compact_str::CompactString,
+        #[garde(inner(length(chars, min = 3, max = 20), pattern("^[A-Za-z][A-Za-z0-9_]+$")))]
+        username: Option<String>,
+        #[garde(inner(length(chars, min = 12, max = 96), pattern("^[A-Za-z0-9_.!@#%+=-]+$")))]
+        password: Option<String>,
     }
 
     #[derive(ToSchema, Serialize)]
@@ -182,7 +187,8 @@ mod post {
                 .await?;
 
             let databases =
-                ServerDatabase::count_by_server_uuid(&state.database, server.uuid).await?;
+                ServerDatabase::count_by_server_uuid(&state.database, server.uuid).await?
+                + shared::models::server_database_instance::ServerDatabaseInstance::count_by_server_uuid(&state.database, server.uuid).await?;
             if databases >= server.database_limit as i64 {
                 return ApiResponse::error("maximum number of databases reached")
                     .with_status(StatusCode::EXPECTATION_FAILED)
@@ -201,6 +207,8 @@ mod post {
                 server: &server,
                 database_host: &database_host,
                 name: data.name,
+                username: data.username,
+                password: data.password,
             };
             let database = match ServerDatabase::create(&state, options).await {
                 Ok(database) => database,
@@ -209,7 +217,11 @@ mod post {
                         .with_status(StatusCode::CONFLICT)
                         .ok();
                 }
-                Err(err) => return ApiResponse::from(err).ok(),
+                Err(_) => {
+                    tracing::warn!(server=%server.uuid, "database provisioning failed");
+                    return ApiResponse::error("The database host could not create this database. Choose an unused username and check that the host is available.")
+                        .with_status(StatusCode::BAD_REQUEST).ok();
+                }
             };
 
             drop(databases_lock);
@@ -245,6 +257,7 @@ pub fn router(state: &State) -> OpenApiRouter<State> {
         .routes(routes!(get::route))
         .routes(routes!(post::route))
         .nest("/instances", instances::router(state))
+        .nest("/links", links::router(state))
         .nest("/hosts", hosts::router(state))
         .nest("/{database}", _database_::router(state))
         .with_state(state.clone())

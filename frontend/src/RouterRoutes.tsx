@@ -36,6 +36,12 @@ const ServerRouter = lazy(routerImports.server);
 const PublicLayout = lazy(() => import('@/pages/public/PublicLayout.tsx'));
 const PublicHome = lazy(() => import('@/pages/public/PublicHome.tsx'));
 const PublicStatus = lazy(() => import('@/pages/public/PublicStatus.tsx'));
+const Support = lazy(() => import('@/pages/public/Support.tsx'));
+
+function PublicShell({ isNormal }: { isNormal: boolean }) {
+  const { user } = useAuth();
+  return user ? <DashboardRouter isNormal={isNormal} /> : <PublicLayout isNormal={isNormal} />;
+}
 
 function RelativePageListener() {
   const { updateWindow } = useWindows();
@@ -100,9 +106,10 @@ export default function RouterRoutes({ isNormal }: { isNormal: boolean }) {
 
                   <Route element={<OobeGuard />}>
                     <Route path='/oobe/*' element={<OobeRouter />} />
-                    <Route element={<PublicLayout />}>
+                    <Route element={<PublicShell isNormal={isNormal} />}>
                       <Route path='/' element={<PublicHome />} />
                       <Route path='/status' element={<PublicStatus />} />
+                      <Route path='/support' element={<Support />} />
                     </Route>
 
                     <Route element={<UnauthenticatedGuard />}>

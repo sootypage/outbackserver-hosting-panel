@@ -1,13 +1,15 @@
 import {
   faArrowUpRightFromSquare,
   faCreditCard,
+  faCircleQuestion,
   faGraduationCap,
   faHeartbeat,
+  faHouse,
   faServer,
   faStore,
 } from '@fortawesome/free-solid-svg-icons';
 import { Suspense, useMemo } from 'react';
-import { NavLink, Route, Routes } from 'react-router';
+import { NavLink, Route, Routes, useLocation } from 'react-router';
 import AppIcon from '@/elements/AppIcon.tsx';
 import AccountContentContainer from '@/elements/containers/AccountContentContainer.tsx';
 import ExtensionSlot from '@/elements/ExtensionSlot.tsx';
@@ -24,6 +26,9 @@ import DashboardBilling from '@/pages/dashboard/billing/DashboardBilling.tsx';
 import DashboardHomeAll from '@/pages/dashboard/home/DashboardHomeAll.tsx';
 import DashboardHomeGrouped from '@/pages/dashboard/home/DashboardHomeGrouped.tsx';
 import DashboardShop from '@/pages/dashboard/shop/DashboardShop.tsx';
+import PublicHome from '@/pages/public/PublicHome.tsx';
+import PublicStatus from '@/pages/public/PublicStatus.tsx';
+import Support from '@/pages/public/Support.tsx';
 import { useStartOnGroupedServers } from '@/plugins/server/useStartOnGroupedServers.ts';
 import { useAuth } from '@/providers/AuthProvider.tsx';
 import { useTranslations } from '@/providers/TranslationProvider.tsx';
@@ -35,6 +40,7 @@ const ALWAYS_ROUTED_ACCOUNT_PATHS = ['/', '/security-keys'];
 export default function DashboardRouter({ isNormal }: { isNormal: boolean }) {
   const { t, language } = useTranslations();
   const { user } = useAuth();
+  const { pathname } = useLocation();
   const [startOnGroupedServers] = useStartOnGroupedServers();
   const routeOrder = useGlobalStore((state) => state.settings.user?.routeOrder);
 
@@ -96,6 +102,7 @@ export default function DashboardRouter({ isNormal }: { isNormal: boolean }) {
                 <>
                   <QuickActionsTrigger />
                   <div className='mt-2' />
+                  <Sidebar.Link to='/' end icon={faHouse} name='Home' />
                   <Sidebar.Link
                     to='/dashboard'
                     end
@@ -106,6 +113,7 @@ export default function DashboardRouter({ isNormal }: { isNormal: boolean }) {
                   <Sidebar.Link to='/shop' icon={faStore} name='Shop' />
                   <Sidebar.Link to='/billing' icon={faCreditCard} name='Billing' />
                   <Sidebar.Link to='/status' icon={faHeartbeat} name='Status' />
+                  <Sidebar.Link to='/support' icon={faCircleQuestion} name='Support' />
                   {isAdmin(user) && (
                     <Sidebar.Link to='/admin' end icon={faGraduationCap} name={t('pages.account.admin.title', {})} />
                   )}
@@ -163,7 +171,7 @@ export default function DashboardRouter({ isNormal }: { isNormal: boolean }) {
         className={isNormal ? 'max-w-[100vw] min-w-0 flex-1 lg:ml-0' : 'flex-1 lg:ml-0 overflow-auto h-full'}
       >
         <Container isNormal={isNormal}>
-          {user?.suspended ? (
+          {user?.suspended && pathname !== '/' && pathname !== '/status' ? (
             <ScreenBlock
               title={t('elements.screenBlock.suspended.title', {})}
               content={t('elements.screenBlock.suspended.content', {})}
@@ -177,6 +185,9 @@ export default function DashboardRouter({ isNormal }: { isNormal: boolean }) {
 
               <Suspense fallback={<Spinner.Centered />}>
                 <Routes>
+                  <Route path='/' element={<PublicHome />} />
+                  <Route path='/status' element={<PublicStatus />} />
+                  <Route path='/support' element={<Support />} />
                   <Route
                     path='/dashboard'
                     element={startOnGroupedServers ? <DashboardHomeGrouped /> : <DashboardHomeAll />}

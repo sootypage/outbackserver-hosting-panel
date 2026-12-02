@@ -1,5 +1,6 @@
 import { faDownload, faPlus } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { Code, Text } from '@mantine/core';
 import { Ref, useState } from 'react';
 import getSshKeys from '@/api/me/ssh-keys/getSshKeys.ts';
 import Button from '@/elements/buttons/Button.tsx';
@@ -88,6 +89,11 @@ export default function DashboardSshKeys() {
       }
       registry={window.extensionContext.extensionRegistry.pages.dashboard.sshKeys.container}
     >
+      <Text size='sm' c='dimmed' mb='md'>
+        Run <Code>ssh-keygen -t ed25519</Code> on your device. Add the public key ending in <Code>.pub</Code> here once
+        to use it on servers you can access. Keep the private key on your device and select it as your client’s
+        identity.
+      </Text>
       <SshKeyCreateModal opened={openModal === 'create'} onClose={() => setOpenModal(null)} />
       <SshKeyImportModal opened={openModal === 'import'} onClose={() => setOpenModal(null)} />
 

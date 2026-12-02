@@ -2124,6 +2124,10 @@ impl Server {
         scope.is_none_or(|scope| scope.iter().any(|p| p == "control.read-console"))
     }
 
+    pub fn allows_shop_port_allocation(&self) -> bool {
+        self.allocation_limit > 1 && self.labels.contains_key(super::node::SHOP_PORTS_LABEL)
+    }
+
     fn push_granted_permissions<'a>(
         permissions: &mut Vec<&'a str>,
         granted: impl Iterator<Item = &'a compact_str::CompactString>,
@@ -2164,6 +2168,10 @@ impl Server {
 
             crate::utils::push_scope_or_star(&mut permissions, scope);
 
+            if scope.is_none() {
+                permissions.push("control.read-console");
+            }
+
             if Self::scope_allows_console_streams(scope) {
                 permissions.push("admin.websocket.errors");
                 permissions.push("admin.websocket.install");
@@ -2186,6 +2194,10 @@ impl Server {
             }
 
             crate::utils::push_scope_or_star(&mut permissions, scope);
+
+            if scope.is_none() {
+                permissions.push("control.read-console");
+            }
 
             return permissions;
         }
@@ -2355,6 +2367,7 @@ impl Server {
         state: &crate::State,
     ) -> Result<RemoteApiServer, anyhow::Error> {
         let api_object = RemoteApiServer::init_hooks(&self, state).await?;
+        let minecraft = self.is_minecraft();
         let trash = self
             .trash
             .unwrap_or(state.settings.get().await?.server.trash);
@@ -2440,6 +2453,23 @@ impl Server {
                 .entry(step.schedule_uuid)
                 .or_insert_with(Vec::new)
                 .push(step);
+        }
+
+        let mut config_files = self.egg.config_files;
+        if minecraft {
+            use super::nest_egg::ServerConfigurationFileParser;
+            for file in &mut config_files {
+                if matches!(file.parser, ServerConfigurationFileParser::Properties)
+                    && file.file.trim_start_matches("./") == "server.properties"
+                {
+                    file.replace.retain(|replacement| {
+                        !matches!(
+                            replacement.r#match.as_str(),
+                            "white-list" | "enforce-whitelist"
+                        )
+                    });
+                }
+            }
         }
 
         finish_extendible!(
@@ -2606,7 +2636,7 @@ impl Server {
                 process_configuration: super::nest_egg::ProcessConfiguration {
                     startup: self.egg.config_startup,
                     stop: self.egg.config_stop,
-                    configs: self.egg.config_files,
+                    configs: config_files,
                 },
             },
             api_object,
@@ -2739,6 +2769,7 @@ impl super::IntoApiObject for Server {
         let can_split = self.owner.uuid == user.uuid
             && self.is_minecraft()
             && !self.labels.contains_key(super::node::FREE_SERVER_LABEL);
+        let shop_ports = self.allows_shop_port_allocation();
         let feature_limits = ApiServerFeatureLimits::init_hooks(&self, state).await?;
         let api_object = ApiServer::init_hooks(&self, state).await?;
         let trash = self.api_trash(&*state.settings.get().await?);
@@ -2779,8 +2810,12 @@ impl super::IntoApiObject for Server {
                 uuid_short: format!("{:08x}", self.uuid_short).into(),
                 allocation,
                 egg: self.egg.into_api_object(state, ()).await?,
-                egg_configuration: egg_configuration.into_api_object(state, ()).await?,
-                permissions: if user.admin {
+                egg_configuration: {
+                    let mut config = egg_configuration.into_api_object(state, ()).await?;
+                    config.allocation_self_assign_enabled |= shop_ports;
+                    config
+                },
+                permissions: if user.admin || self.owner.uuid == user.uuid {
                     vec!["*".into()]
                 } else {
                     self.subuser_permissions
@@ -2986,6 +3021,7 @@ impl CreatableModel for Server {
 pub struct ShopServerProvision {
     pub order: uuid::Uuid,
     pub split_parent: Option<(uuid::Uuid, i64)>,
+    pub move_allocation: bool,
 }
 
 impl Server {
@@ -3160,8 +3196,33 @@ impl Server {
                 .await
             {
                 Ok(_) => {
-                    let allocation_uuid: Option<uuid::Uuid> =
-                        if let Some(allocation_uuid) = options.allocation_uuid {
+                    let allocation_uuid: Option<uuid::Uuid> = if let Some(allocation_uuid) =
+                        options.allocation_uuid
+                    {
+                        if let Some((parent, _)) = provision
+                            .as_ref()
+                            .filter(|shop| shop.move_allocation)
+                            .and_then(|shop| shop.split_parent)
+                        {
+                            sqlx::query("SELECT uuid FROM servers WHERE uuid=$1 FOR UPDATE")
+                                .bind(parent)
+                                .fetch_one(&mut *transaction)
+                                .await?;
+                            let moved: Option<uuid::Uuid> = sqlx::query_scalar(
+                                    "UPDATE server_allocations sa SET server_uuid=$1, notes=NULL
+                                     FROM servers parent WHERE parent.uuid=$2 AND sa.server_uuid=parent.uuid
+                                       AND sa.allocation_uuid=$3 AND sa.uuid IS DISTINCT FROM parent.allocation_uuid
+                                     RETURNING sa.uuid",
+                                )
+                                .bind(server_uuid)
+                                .bind(parent)
+                                .bind(allocation_uuid)
+                                .fetch_optional(&mut *transaction)
+                                .await?;
+                            Some(moved.ok_or_else(|| {
+                                anyhow::anyhow!("spare allocation is no longer available")
+                            })?)
+                        } else {
                             let row = sqlx::query(
                                 r#"
                                 INSERT INTO server_allocations (server_uuid, allocation_uuid)
@@ -3175,9 +3236,10 @@ impl Server {
                             .await?;
 
                             Some(row.get("uuid"))
-                        } else {
-                            None
-                        };
+                        }
+                    } else {
+                        None
+                    };
 
                     for allocation_uuid in &options.allocation_uuids {
                         sqlx::query(
@@ -3227,7 +3289,8 @@ impl Server {
                     if let Some(provision) = provision {
                         if let Some((parent, minimum_disk)) = provision.split_parent {
                             let updated = sqlx::query(
-                                "UPDATE servers SET memory = memory - $1, disk = disk - $2, cpu = cpu - $3
+                                "UPDATE servers SET memory = memory - $1, disk = disk - $2, cpu = cpu - $3,
+                                     allocation_limit = CASE WHEN $9 THEN GREATEST(1, allocation_limit - 1) ELSE allocation_limit END
                                  WHERE uuid = $4 AND owner_uuid = $5 AND node_uuid = $6 AND egg_uuid = $7
                                    AND memory - $1 >= 1024 AND disk - $2 >= $8 AND cpu - $3 >= 50
                                    AND status IS NULL AND NOT suspended AND destination_node_uuid IS NULL",
@@ -3240,6 +3303,7 @@ impl Server {
                             .bind(options.node_uuid)
                             .bind(options.egg_uuid)
                             .bind(minimum_disk)
+                            .bind(provision.move_allocation)
                             .execute(&mut *transaction)
                             .await?;
                             if updated.rows_affected() != 1 {
@@ -3869,6 +3933,10 @@ impl DeletableModel for Server {
             let on_mesh =
                 crate::tunnel::bump_epoch_if_server_on_mesh(&mut transaction, server_uuid).await?;
 
+            sqlx::query("INSERT INTO discord_notifications (guild_id,event,reference,channel_id)
+                         SELECT guild_id,event,$1,channel_id FROM discord_channels WHERE event='server_delete'
+                         AND EXISTS (SELECT 1 FROM servers WHERE uuid=$1) ON CONFLICT DO NOTHING")
+                .bind(server_uuid).execute(&mut *transaction).await?;
             sqlx::query!("DELETE FROM servers WHERE servers.uuid = $1", server_uuid)
                 .execute(&mut *transaction)
                 .await?;

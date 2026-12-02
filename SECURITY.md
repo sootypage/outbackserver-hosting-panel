@@ -1,39 +1,21 @@
-# Security Policy
+# OutbackServer Hosting Security Policy
 
-## Supported Versions
+## Report a vulnerability privately
 
-The following versions of Calagopus panel are currently receiving security updates:
+Use the repository security advisories page and select **Report a vulnerability** when the option is available. Reports can cover the panel, node and installer, Discord worker, or another component shipped by this repository. [Private reporting form](https://github.com/sootypage/outbackserver-hosting-panel/security/advisories/new)
 
-| Version | Supported              |
-|---------|------------------------|
-| 1.2.x   | :white_check_mark: Yes |
-| 1.1.x   | :white_check_mark: Yes |
-| 1.0.x   | :x: No                 |
-| < 1.0.0 | :x: No                 |
+If the private form is unavailable, open an issue asking the maintainers for a private contact method. Keep the issue generic and share the vulnerability details only after you have a private channel. [GitHub issues](https://github.com/sootypage/outbackserver-hosting-panel/issues)
 
-> **Note:** If a reported vulnerability cannot be reproduced on the oldest supported version, it may not be considered valid. However, depending on the nature and impact of the issue, we may still publish a security advisory to inform users of older versions.
+## What to include
 
-## Reporting a Vulnerability
+- The affected component, installed release tag or commit, and relevant deployment details.
+- A short description of the issue, the access required, and what a successful attempt could affect.
+- Steps that reproduce the issue on a test installation you control, with redacted logs or screenshots if they help.
 
-We take the security of this project seriously. If you believe you have found a security vulnerability, **do not** report it through a public GitHub issue or on Discord.
+Replace credentials, tokens, pairing codes, private keys, and customer information with placeholders before sharing any material.
 
-### How to Report
+## Versions and disclosure
 
-Please report vulnerabilities using one of the following methods:
-- **GitHub Private Vulnerability Reporting**: Use the [Security Advisories](../../security/advisories/new) tab in this repository.
-- **Email**: Send details to `security@calagopus.com`. If the report contains sensitive information, please encrypt it using our [PGP key](https://github.com/calagopus/branding/blob/main/SECURITY-PGP.md).
+If possible, check whether the issue affects the latest release of the component. Reports from older releases are welcome. Check the release notes for available fixes. [OutbackServer Hosting releases](https://github.com/sootypage/outbackserver-hosting-panel/releases)
 
-Please include as much of the following information as possible to help us understand and reproduce the issue:
-- Type of vulnerability
-- Step-by-step instructions to reproduce the issue
-- Proof-of-concept (if available)
-- Your views on potential impact
-
-We kindly ask that you:
-- Give us a reasonable amount of time to address the issue before public disclosure.
-- Avoid accessing or modifying data that does not belong to you.
-- Act in good faith and avoid actions that could harm the project or its users.
-
-## PGP Key
-If you want to use encrypted communication, you should use our GPG Key.
-For sanity reasons, this key is included in a separate repository ([calagopus/branding SECURITY-PGP.md](https://github.com/calagopus/branding/blob/main/SECURITY-PGP.md)).
+Test only on systems and accounts you own or have permission to use. Give maintainers time to investigate and coordinate disclosure before posting technical details publicly. Published advisories will appear on the repository’s security advisories page. [Published advisories](https://github.com/sootypage/outbackserver-hosting-panel/security/advisories)

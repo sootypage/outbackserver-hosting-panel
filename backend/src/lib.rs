@@ -37,6 +37,22 @@ pub static CLAP_COMMAND: OnceLock<clap::Command> = OnceLock::new();
 
 pub mod commands;
 pub mod routes;
+
+pub async fn run_discord_worker(state: shared::State) -> anyhow::Result<()> {
+    #[cfg(unix)]
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    #[cfg(unix)]
+    let sigterm = async {
+        terminate.recv().await;
+    };
+    #[cfg(not(unix))]
+    let sigterm = futures_util::future::pending::<()>();
+    tokio::select! {
+        result = routes::api::discord::run_worker(state.clone()) => result,
+        _ = tokio::signal::ctrl_c() => Ok(()),
+        _ = sigterm => Ok(()),
+    }
+}
 pub mod tasks;
 
 struct RequestLogBudget {

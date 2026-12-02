@@ -20,16 +20,12 @@ import { useTranslations } from '@/providers/TranslationProvider.tsx';
 import { useServerStore } from '@/stores/server.ts';
 import AllocationActionBar from './AllocationActionBar.tsx';
 import AllocationRow from './AllocationRow.tsx';
-import ServerFirewall from './firewall/ServerFirewall.tsx';
-import NetworkSubNavigation from './NetworkSubNavigation.tsx';
-import ServerTunnel from './tunnel/ServerTunnel.tsx';
 
 export default function ServerNetwork() {
   const { t, tItem } = useTranslations();
   const { addToast } = useToast();
   const server = useServerStore((state) => state.server);
   const canReadAllocations = useServerCan('allocations.read');
-  const canReadFirewall = useServerCan('firewall.read');
   const canDelete = useServerCan('allocations.delete');
 
   const {
@@ -75,10 +71,6 @@ export default function ServerNetwork() {
       .finally(() => setAdding(false));
   };
 
-  if (!canReadAllocations) {
-    return canReadFirewall ? <ServerFirewall /> : <ServerTunnel />;
-  }
-
   return (
     <ServerContentContainer
       title={t('pages.server.network.allocations.title', {})}
@@ -114,69 +106,67 @@ export default function ServerNetwork() {
       }
       registry={window.extensionContext.extensionRegistry.pages.server.network.container}
     >
-      <NetworkSubNavigation>
-        <AllocationActionBar
-          selectedAllocations={selectedAllocations}
-          clearSelection={clearSelection}
-          onFinished={refetch}
-        />
+      <AllocationActionBar
+        selectedAllocations={selectedAllocations}
+        clearSelection={clearSelection}
+        onFinished={refetch}
+      />
 
-        <SelectionArea {...selectionAreaProps} disabled={!canDelete}>
-          <Table
-            columns={[
-              ...(canDelete
-                ? [
-                    tableSelectionHeader({
-                      checked: allSelected,
-                      indeterminate: selectedAllocations.size > 0 && !allSelected,
-                      onChange: (checked) => (checked ? selectAll() : clearSelection()),
-                    }),
-                  ]
-                : []),
-              '',
-              t('pages.server.network.table.columns.hostname', {}),
-              t('pages.server.network.table.columns.port', {}),
-              t('common.table.columns.notes', {}),
-              t('common.table.columns.created', {}),
-              '',
-            ]}
-            loading={loading}
-            pagination={allocations}
-            onPageSelect={setPage}
-            onPerPageSelect={setPerPage}
-            error={error}
-            empty={
-              debouncedSearch ? undefined : (
-                <EmptyState
-                  flush
-                  icon={faNetworkWired}
-                  title={t('pages.server.network.empty.title', {})}
-                  description={
-                    selfAssignEnabled
-                      ? t('pages.server.network.empty.description', {})
-                      : t('pages.server.network.empty.descriptionAdminOnly', {})
+      <SelectionArea {...selectionAreaProps} disabled={!canDelete}>
+        <Table
+          columns={[
+            ...(canDelete
+              ? [
+                  tableSelectionHeader({
+                    checked: allSelected,
+                    indeterminate: selectedAllocations.size > 0 && !allSelected,
+                    onChange: (checked) => (checked ? selectAll() : clearSelection()),
+                  }),
+                ]
+              : []),
+            '',
+            t('pages.server.network.table.columns.hostname', {}),
+            t('pages.server.network.table.columns.port', {}),
+            t('common.table.columns.notes', {}),
+            t('common.table.columns.created', {}),
+            '',
+          ]}
+          loading={loading}
+          pagination={allocations}
+          onPageSelect={setPage}
+          onPerPageSelect={setPerPage}
+          error={error}
+          empty={
+            debouncedSearch ? undefined : (
+              <EmptyState
+                flush
+                icon={faNetworkWired}
+                title={t('pages.server.network.empty.title', {})}
+                description={
+                  selfAssignEnabled
+                    ? t('pages.server.network.empty.description', {})
+                    : t('pages.server.network.empty.descriptionAdminOnly', {})
+                }
+              />
+            )
+          }
+        >
+          {allocations?.data.map((allocation) => (
+            <SelectionArea.Selectable key={allocation.uuid} item={allocation}>
+              {(innerRef: Ref<HTMLElement>) => (
+                <AllocationRow
+                  allocation={allocation}
+                  ref={innerRef as Ref<HTMLTableRowElement>}
+                  isSelected={selectedAllocations.has(allocation.uuid)}
+                  onSelectionChange={
+                    canDelete ? (selected, range) => toggleAllocation(allocation, selected, range) : undefined
                   }
                 />
-              )
-            }
-          >
-            {allocations?.data.map((allocation) => (
-              <SelectionArea.Selectable key={allocation.uuid} item={allocation}>
-                {(innerRef: Ref<HTMLElement>) => (
-                  <AllocationRow
-                    allocation={allocation}
-                    ref={innerRef as Ref<HTMLTableRowElement>}
-                    isSelected={selectedAllocations.has(allocation.uuid)}
-                    onSelectionChange={
-                      canDelete ? (selected, range) => toggleAllocation(allocation, selected, range) : undefined
-                    }
-                  />
-                )}
-              </SelectionArea.Selectable>
-            ))}
-          </Table>
-        </SelectionArea>
-      </NetworkSubNavigation>
+              )}
+            </SelectionArea.Selectable>
+          ))}
+        </Table>
+      </SelectionArea>
     </ServerContentContainer>
   );
 }

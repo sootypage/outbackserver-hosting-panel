@@ -1,65 +1,48 @@
-import { Button } from '@mantine/core';
-import { Link, NavLink, Outlet, useLocation } from 'react-router';
-import { useAuth } from '@/providers/AuthProvider.tsx';
+import {
+  faCircleQuestion,
+  faHeartbeat,
+  faHouse,
+  faRightToBracket,
+  faUserPlus,
+} from '@fortawesome/free-solid-svg-icons';
+import { Link, Outlet } from 'react-router';
+import AppIcon from '@/elements/AppIcon.tsx';
+import Container from '@/elements/layout/Container.tsx';
+import Sidebar from '@/elements/navigation/Sidebar.tsx';
 import { useGlobalStore } from '@/stores/global.ts';
-import './public.css';
 
-export default function PublicLayout() {
-  const { user } = useAuth();
-  const { pathname } = useLocation();
+export default function PublicLayout({ isNormal }: { isNormal: boolean }) {
   const settings = useGlobalStore((state) => state.settings.app);
+
   return (
-    <div className='public-site'>
-      <header className='public-header'>
-        <div className='public-shell public-nav'>
-          <Link to='/' className='public-brand'>
-            <img src='/icon.svg' width={38} height={38} alt='' />
-            {settings.name}
-          </Link>
-          <nav aria-label='Main navigation'>
-            <NavLink to='/' end>
-              Home
-            </NavLink>
-            <Link to={user ? '/shop' : '/#plans'}>Hosting</Link>
-            <NavLink to='/status'>Status</NavLink>
-          </nav>
-          <div className='public-actions'>
-            {user ? (
-              <Button component={Link} to='/dashboard' size='sm' color='orange' variant='light'>
-                Dashboard
-              </Button>
-            ) : (
-              <>
-                <Link className='public-login' to='/auth/login'>
-                  Log in
-                </Link>
-                {settings.registrationEnabled && (
-                  <Button
-                    component={Link}
-                    to={settings.passwordLoginEnabled ? '/auth/register' : '/auth/login/oauth'}
-                    size='sm'
-                    color='orange'
-                  >
-                    Sign up
-                  </Button>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-      </header>
-      <main>
-        <Outlet />
-      </main>
-      <footer className='public-footer'>
-        <div className='public-shell'>
-          <Link to='/'>{settings.name}</Link>
-          <div>
-            {pathname !== '/status' && <Link to='/status'>Service status</Link>}
-            <Link to={user ? '/dashboard' : '/auth/login'}>{user ? 'Dashboard' : 'Log in'}</Link>
-          </div>
-        </div>
-      </footer>
+    <div className='lg:flex h-full'>
+      {isNormal && (
+        <Sidebar
+          header={
+            <Link to='/' className='w-full'>
+              <AppIcon />
+            </Link>
+          }
+        >
+          <Sidebar.Link to='/' end icon={faHouse} name='Home' />
+          <Sidebar.Link to='/status' icon={faHeartbeat} name='Status' />
+          <Sidebar.Link to='/support' icon={faCircleQuestion} name='Support' />
+          <Sidebar.Divider />
+          <Sidebar.Link to='/auth/login' icon={faRightToBracket} name='Log in' />
+          {settings.registrationEnabled && (
+            <Sidebar.Link
+              to={settings.passwordLoginEnabled ? '/auth/register' : '/auth/login/oauth'}
+              icon={faUserPlus}
+              name='Sign up'
+            />
+          )}
+        </Sidebar>
+      )}
+      <div className='min-w-0 flex-1'>
+        <Container isNormal={isNormal}>
+          <Outlet />
+        </Container>
+      </div>
     </div>
   );
 }
