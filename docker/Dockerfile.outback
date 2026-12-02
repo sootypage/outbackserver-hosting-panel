@@ -13,10 +13,13 @@ COPY . .
 COPY --from=frontend /src/frontend/dist ./frontend/dist
 ENV SQLX_OFFLINE=true
 ENV CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=8
+ARG OUTBACK_BUILD_VERSION
 RUN cargo build --release --locked -p panel-rs
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libssl3t64 curl && rm -rf /var/lib/apt/lists/*
 COPY --from=backend /src/target/release/panel-rs /usr/bin/outbackserver-panel
+ARG OUTBACK_BUILD_VERSION
+LABEL org.opencontainers.image.version=$OUTBACK_BUILD_VERSION
 ENV OCI_CONTAINER=official
 ENTRYPOINT ["/usr/bin/outbackserver-panel"]

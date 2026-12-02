@@ -28,6 +28,8 @@ Use a Linux host with Bash, Docker Engine, the Docker Compose plugin, `curl`, `o
 
 If you use a domain, point its DNS record at the panel host and allow ports 80 and 443. The included Caddy service handles HTTPS. To add a domain later, set `OUTBACK_DOMAIN` in the installation’s `.env` and run `./start.sh panel`. Keep the same `APP_ENCRYPTION_KEY` when upgrading an existing installation.
 
+If a reverse proxy or Cloudflare Tunnel already handles HTTPS for your domain, set `OUTBACK_EXTERNAL_PROXY=true` in the installation’s `.env`. Keep `OUTBACK_DOMAIN` set to the public hostname and point the external proxy at the panel’s local HTTP port, such as `http://127.0.0.1:40001` for `OUTBACK_PANEL_PORT=40001`.
+
 Docker restarts the panel, node, and Discord worker after a process exits unexpectedly or the Docker daemon starts again. Leave the containers running and make sure Docker starts at boot. On a Linux host with systemd, enable the system Docker service with `sudo systemctl enable docker.service containerd.service`. [Docker Engine startup guide](https://docs.docker.com/engine/install/linux-postinstall/#configure-docker-to-start-on-boot-with-systemd)
 
 ## Add a hosting node
@@ -137,6 +139,8 @@ To publish the source to GitHub, run `.\start.bat`, type `YES` when prompted, an
 ```
 
 Use `-Component panel` or `-Component node` to release just one component. If the requested release tags already exist, enter an unused version or press Enter to publish source only. An empty-repository warning is expected on the first upload. The publisher skips local `.env` files, dependency caches, and hosting data. After GitHub Actions succeeds, the release contains `installer.sh`.
+
+The release tag identifies the source used for the release. Publish a new tag to ship later workspace changes. Panel release images embed the version from their tag so the update banner and the running panel report the same version.
 
 ### Deploy updates from the panel
 

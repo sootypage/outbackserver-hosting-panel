@@ -41,8 +41,10 @@ start_panel() {
   domain=$(read_setting OUTBACK_DOMAIN)
   if [[ -n "$domain" ]]; then
     export OUTBACK_PANEL_URL="https://$domain" OUTBACK_PANEL_BIND=127.0.0.1
-    args+=(--profile domain)
-    services+=(proxy)
+    if [[ "$(read_setting OUTBACK_EXTERNAL_PROXY)" != true ]]; then
+      args+=(--profile domain)
+      services+=(proxy)
+    fi
   fi
   local -a build=()
   if [[ -f panel-source.compose.yml && ! -f panel-release.compose.yml ]]; then

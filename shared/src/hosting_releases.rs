@@ -15,6 +15,12 @@ pub struct HostingRelease {
     pub url: String,
 }
 
+pub fn build_version() -> Option<&'static str> {
+    let value = option_env!("OUTBACK_BUILD_VERSION")?;
+    let parsed = semver::Version::parse(value).ok()?;
+    (parsed.pre.is_empty() && parsed.build.is_empty()).then_some(value)
+}
+
 pub fn repository() -> Option<String> {
     let value = std::env::var("OUTBACK_RELEASE_REPOSITORY")
         .unwrap_or_else(|_| "sootypage/outbackserver-hosting-panel".to_owned())

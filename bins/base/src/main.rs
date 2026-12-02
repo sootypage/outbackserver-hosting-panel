@@ -66,7 +66,7 @@ async fn main() {
     tracing::info!(
         "http server listening on {} (app@{}, {}ms)",
         state.env.bind,
-        shared::VERSION,
+        state.version,
         state.start_time.elapsed().as_millis()
     );
 

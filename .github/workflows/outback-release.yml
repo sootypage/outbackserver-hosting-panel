@@ -23,7 +23,10 @@ jobs:
             exit 1
           fi
           case "$component" in
-            panel) file=docker/Dockerfile.outback ;;
+            panel)
+              file=docker/Dockerfile.outback
+              echo "build_arg=OUTBACK_BUILD_VERSION=${GITHUB_REF_NAME#panel-v}" >> "$GITHUB_OUTPUT"
+              ;;
             wings) file=docker/Dockerfile.outback-node ;;
           esac
           repo="${GITHUB_REPOSITORY,,}"
@@ -41,6 +44,7 @@ jobs:
           context: .
           file: ${{ steps.target.outputs.file }}
           push: true
+          build-args: ${{ steps.target.outputs.build_arg }}
           tags: |
             ${{ steps.target.outputs.image }}:${{ github.ref_name }}
             ${{ steps.target.outputs.image }}:latest

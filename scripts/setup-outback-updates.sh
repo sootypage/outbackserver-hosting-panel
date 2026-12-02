@@ -23,8 +23,10 @@ admin=()
 if ((EUID != 0)); then admin=(sudo); fi
 "${admin[@]}" systemctl show --property=Version >/dev/null
 
+unit_id=$(printf '%s' "$directory" | sha256sum | cut -c 1-16)
+unit="outback-update-$unit_id"
 scratch=$(mktemp -d .update-setup.XXXXXX)
-trap 'rm -f -- "$scratch/.env" "$scratch/service" "$scratch/timer"; rmdir -- "$scratch"' EXIT
+trap 'rm -f -- "$scratch/.env" "$scratch/$unit.service" "$scratch/$unit.timer"; rmdir -- "$scratch"' EXIT
 if [[ -f panel.compose.yml ]]; then
   grep -q 'OUTBACK_UPDATER_TOKENS:' panel.compose.yml || {
     echo 'The installed panel Compose file must pass OUTBACK_UPDATER_TOKENS to the web service.' >&2
@@ -47,12 +49,10 @@ if [[ -f panel.compose.yml ]]; then
   fi
 fi
 
-unit_id=$(printf '%s' "$directory" | sha256sum | cut -c 1-16)
-unit="outback-update-$unit_id"
 unit_directory=${directory//\\/\\\\}
 unit_directory=${unit_directory//\"/\\\"}
 unit_directory=${unit_directory//%/%%}
-cat > "$scratch/service" <<EOF
+cat > "$scratch/$unit.service" <<EOF
 [Unit]
 Description=Apply OutbackServer Hosting updates ($unit_id)
 After=docker.service network-online.target
@@ -61,12 +61,11 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 User=$(id -u)
-WorkingDirectory="$unit_directory"
 UMask=0077
-ExecStart=/bin/bash ./outback-update-host.sh
+ExecStart=:/bin/bash "$unit_directory/outback-update-host.sh"
 TimeoutStartSec=35min
 EOF
-cat > "$scratch/timer" <<EOF
+cat > "$scratch/$unit.timer" <<EOF
 [Unit]
 Description=Check for queued OutbackServer Hosting updates ($unit_id)
 
@@ -78,8 +77,15 @@ AccuracySec=5s
 [Install]
 WantedBy=timers.target
 EOF
-"${admin[@]}" install -m 0644 "$scratch/service" "/etc/systemd/system/$unit.service"
-"${admin[@]}" install -m 0644 "$scratch/timer" "/etc/systemd/system/$unit.timer"
+if command -v systemd-analyze >/dev/null; then
+  systemd-analyze verify "$scratch/$unit.service" "$scratch/$unit.timer"
+fi
+"${admin[@]}" install -m 0644 "$scratch/$unit.service" "/etc/systemd/system/$unit.service"
+"${admin[@]}" install -m 0644 "$scratch/$unit.timer" "/etc/systemd/system/$unit.timer"
 "${admin[@]}" systemctl daemon-reload
-"${admin[@]}" systemctl enable --now "$unit.timer"
+if ! "${admin[@]}" systemctl enable --now "$unit.timer"; then
+  "${admin[@]}" systemctl --no-pager --full status "$unit.timer" "$unit.service" || true
+  "${admin[@]}" journalctl --no-pager -n 20 -u "$unit.timer" -u "$unit.service" || true
+  exit 1
+fi
 echo "Automatic update checks enabled. To view logs, run journalctl -u $unit.service."

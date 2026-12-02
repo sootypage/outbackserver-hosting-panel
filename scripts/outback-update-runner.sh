@@ -33,6 +33,16 @@ call() {
     curl --silent --show-error --fail --max-time 20 --header @- "$@"
 }
 
+retry() {
+  local attempts=$1 delay=$2
+  shift 2
+  until "$@"; do
+    attempts=$((attempts - 1))
+    if (( attempts == 0 )); then return 1; fi
+    sleep "$delay"
+  done
+}
+
 job=$(call --request POST "$endpoint")
 id=$(jq -r '.job.uuid // empty' <<< "$job")
 [[ -n "$id" ]] || exit 0
@@ -64,8 +74,8 @@ if timeout 480 docker pull "$image"; then
   if "${compose[@]}" -f "$override" up -d --no-build --no-deps --force-recreate --wait --wait-timeout 120 "$OUTBACK_COMPOSE_SERVICE"; then
     progress checking
     if [[ "$OUTBACK_UPDATE_TARGET" != panel ]] ||
-      curl --silent --show-error --fail --max-time 5 --retry 12 --retry-delay 5 --retry-all-errors \
-        --retry-max-time 85 "${runner_url%/}/api/public/status" >/dev/null; then
+      retry 9 5 curl --silent --show-error --fail --max-time 5 \
+        "${runner_url%/}/api/public/status" >/dev/null; then
       applied=true
     fi
   fi
@@ -81,5 +91,5 @@ if timeout 480 docker pull "$image"; then
     progress rolling_back
   fi
 fi
-call --retry 8 --retry-delay 5 --retry-all-errors --request POST --header 'Content-Type: application/json' \
+retry 9 5 call --max-time 8 --request POST --header 'Content-Type: application/json' \
   --data "{\"applied\":$applied}" "$endpoint/$id" >/dev/null

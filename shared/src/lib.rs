@@ -32,6 +32,7 @@ pub mod extract;
 pub mod git;
 #[cfg(unix)]
 pub mod heavy;
+pub mod hosting_releases;
 pub mod icons;
 pub mod ignore_list;
 pub mod jwt;
@@ -49,7 +50,6 @@ pub mod storage;
 pub mod telemetry;
 pub mod tunnel;
 pub mod updates;
-pub mod hosting_releases;
 pub mod utils;
 
 pub use payload::Payload;
@@ -61,10 +61,11 @@ pub const GIT_BRANCH: &str = env!("CARGO_GIT_BRANCH");
 pub const TARGET: &str = env!("CARGO_TARGET");
 
 pub fn full_version() -> String {
+    let version = hosting_releases::build_version().unwrap_or(VERSION);
     if GIT_BRANCH == "unknown" {
-        VERSION.to_string()
+        version.to_string()
     } else {
-        format!("{VERSION}:{GIT_COMMIT}@{GIT_BRANCH}")
+        format!("{version}:{GIT_COMMIT}@{GIT_BRANCH}")
     }
 }
 

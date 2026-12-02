@@ -123,14 +123,20 @@ async fn report(state: &State, force: bool) -> ApiResponseResult {
     let mut targets = Vec::new();
     for (target, name) in services {
         let kind = component(&target).unwrap_or("panel");
-        let current = installed
+        let deployed = installed
             .iter()
-            .find_map(|(key, tag)| (key == &target).then_some(tag.as_str()))
-            .or_else(|| match target.as_str() {
-                "panel" => Some(panel_version.as_str()),
-                "discord" => discord_version.as_deref(),
-                _ => None,
-            });
+            .find_map(|(key, tag)| (key == &target).then_some(tag.as_str()));
+        let current = match target.as_str() {
+            "panel" => hosting_releases::build_version()
+                .or(deployed)
+                .or(Some(panel_version.as_str())),
+            "discord" => discord_version
+                .as_deref()
+                .into_iter()
+                .chain(deployed)
+                .max_by_key(|value| parse_version(kind, value)),
+            _ => deployed,
+        };
         let current_version = current.and_then(|value| parse_version(kind, value));
         let update = releases.get(kind).filter(|release| {
             current_version
@@ -245,9 +251,15 @@ async fn queue(
                 "This release is no longer available. Check again.",
             )
         })?;
-    let installed: Option<String> = sqlx::query_scalar(
-        "SELECT tag FROM hosting_release_jobs WHERE target=$1 AND status='applied' ORDER BY updated DESC LIMIT 1",
-    ).bind(&data.target).fetch_optional(state.database.write()).await?;
+    let installed: Option<String> = if data.target == "panel"
+        && hosting_releases::build_version().is_some()
+    {
+        None
+    } else {
+        sqlx::query_scalar(
+            "SELECT tag FROM hosting_release_jobs WHERE target=$1 AND status='applied' ORDER BY updated DESC LIMIT 1",
+        ).bind(&data.target).fetch_optional(state.database.write()).await?
+    };
     if current
         .into_iter()
         .chain(
