@@ -52,9 +52,25 @@ jobs:
         shell: bash
         run: |
           ASSET="$RUNNER_TEMP/installer.sh"
+          NOTES="$RUNNER_TEMP/outback-release-notes.md"
           sed "s/OUTBACK_INSTALL_REF:-main/OUTBACK_INSTALL_REF:-$GITHUB_SHA/" installer.sh > "$ASSET"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$ASSET" --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" "$ASSET" --verify-tag --title "$GITHUB_REF_NAME" --notes "$IMAGE@$DIGEST"
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes "$IMAGE@$DIGEST" ||
+              gh release view "$GITHUB_REF_NAME" >/dev/null
           fi
+          notes=$(gh release view "$GITHUB_REF_NAME" --json body --jq '.body // ""' |
+            awk -v prefix="$IMAGE@sha256:" '
+              {
+                line = $0
+                sub(/^[[:space:]]+/, "", line)
+                sub(/[[:space:]]+$/, "", line)
+                digest = substr(line, length(prefix) + 1)
+                if (index(line, prefix) != 1 || length(digest) != 64 || digest ~ /[^0-9a-f]/) print
+              }
+            ')
+          {
+            if [[ -n "$notes" ]]; then printf '%s\n\n' "$notes"; fi
+            printf '%s@%s\n' "$IMAGE" "$DIGEST"
+          } > "$NOTES"
+          gh release upload "$GITHUB_REF_NAME" "$ASSET" --clobber
+          gh release edit "$GITHUB_REF_NAME" --notes-file "$NOTES"

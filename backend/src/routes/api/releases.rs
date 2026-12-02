@@ -8,7 +8,7 @@ use serde_json::json;
 use shared::{
     GetState, Payload, State, hosting_releases,
     models::{
-        ByUuid,
+        ByUuid, ResolvableModel,
         database_agent_host::DatabaseAgentHost,
         node::Node,
         user::{GetAuthMethod, GetPermissionManager, GetUserImpersonator},
@@ -55,6 +55,24 @@ fn parse_version(component: &str, value: &str) -> Option<semver::Version> {
         .map(|parsed| parsed.version)
 }
 
+fn runner_presence_key(target: &str) -> String {
+    format!("hosting-release-runner:{target}")
+}
+
+async fn runner_configured(state: &State, target: &str) -> Result<bool, anyhow::Error> {
+    if hosting_releases::runner_token(target).is_some() {
+        return Ok(true);
+    }
+    if target.starts_with("node:") {
+        return Ok(state
+            .cache
+            .get::<bool>(&runner_presence_key(target))
+            .await?
+            == Some(true));
+    }
+    Ok(false)
+}
+
 async fn report(state: &State, force: bool) -> ApiResponseResult {
     let releases = hosting_releases::latest(state, force).await.map_err(|_| {
         error(
@@ -80,23 +98,41 @@ async fn report(state: &State, force: bool) -> ApiResponseResult {
     } else {
         None
     };
-    let targets=std::iter::once(("panel".to_owned(),"Panel".to_owned()))
-        .chain(super::discord::dedicated_worker().then(|| ("discord".to_owned(),"Discord bot".to_owned())))
-        .chain(nodes.into_iter().map(|(id,name)|(format!("node:{id}"),name)))
-        .chain(agents.into_iter().map(|(id,name)|(format!("db-agent:{id}"),name)))
-        .map(|(target,name)|{
-            let kind=component(&target).unwrap_or("panel");
-            let current=installed.iter().find_map(|(key,tag)|(key==&target).then_some(tag.as_str()))
-                .or_else(|| match target.as_str() {
-                    "panel" => Some(panel_version.as_str()),
-                    "discord" => discord_version.as_deref(),
-                    _ => None,
-                });
-            let current_version=current.and_then(|value|parse_version(kind,value));
-            let update=releases.get(kind).filter(|release|current_version.as_ref().is_none_or(|version| version<&release.version));
-            json!({"target":target,"name":name,"component":kind,"current":current,"release":update,
-                "runner_configured":hosting_releases::runner_token(&target).is_some(),"job":jobs.iter().find(|job|job.target==target)})
-        }).collect::<Vec<_>>();
+    let services = std::iter::once(("panel".to_owned(), "Panel".to_owned()))
+        .chain(
+            super::discord::dedicated_worker()
+                .then(|| ("discord".to_owned(), "Discord bot".to_owned())),
+        )
+        .chain(
+            nodes
+                .into_iter()
+                .map(|(id, name)| (format!("node:{id}"), name)),
+        )
+        .chain(
+            agents
+                .into_iter()
+                .map(|(id, name)| (format!("db-agent:{id}"), name)),
+        );
+    let mut targets = Vec::new();
+    for (target, name) in services {
+        let kind = component(&target).unwrap_or("panel");
+        let current = installed
+            .iter()
+            .find_map(|(key, tag)| (key == &target).then_some(tag.as_str()))
+            .or_else(|| match target.as_str() {
+                "panel" => Some(panel_version.as_str()),
+                "discord" => discord_version.as_deref(),
+                _ => None,
+            });
+        let current_version = current.and_then(|value| parse_version(kind, value));
+        let update = releases.get(kind).filter(|release| {
+            current_version
+                .as_ref()
+                .is_none_or(|version| version < &release.version)
+        });
+        targets.push(json!({"target":target,"name":name,"component":kind,"current":current,"release":update,
+                "runner_configured":runner_configured(state, &target).await?,"job":jobs.iter().find(|job|job.target==target)}));
+    }
     ApiResponse::new_serialized(
         json!({"repository":hosting_releases::repository(),"targets":targets}),
     )
@@ -186,7 +222,7 @@ async fn queue(
     } else {
         current = parse_version(kind, &state.version.to_string());
     }
-    if hosting_releases::runner_token(&data.target).is_none() {
+    if !runner_configured(&state, &data.target).await? {
         return Err(error(
             StatusCode::CONFLICT,
             "Configure a Docker update runner for this target first.",
@@ -238,20 +274,27 @@ async fn queue(
     ApiResponse::new_serialized(json!({})).ok()
 }
 
-fn authenticate(headers: &HeaderMap, target: &str) -> Result<(), ApiResponse> {
+async fn authenticate(state: &State, headers: &HeaderMap, target: &str) -> Result<(), ApiResponse> {
     let token = headers
         .get("authorization")
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "));
-    if component(target).is_none()
-        || !token.is_some_and(|token| hosting_releases::runner_token_matches(target, token))
-    {
-        return Err(error(
-            StatusCode::UNAUTHORIZED,
-            "Invalid update runner credentials.",
-        ));
+    if let (Some(token), Some(kind)) = (token, component(target)) {
+        if hosting_releases::runner_token_matches(target, token) {
+            return Ok(());
+        }
+        if kind == "wings"
+            && token.len() == 81
+            && let Some(node) = Node::resolve_cached(&state.database, token).await?
+            && target == format!("node:{}", node.uuid)
+        {
+            return Ok(());
+        }
     }
-    Ok(())
+    Err(error(
+        StatusCode::UNAUTHORIZED,
+        "Invalid update runner credentials.",
+    ))
 }
 
 async fn claim(
@@ -259,7 +302,13 @@ async fn claim(
     Path(target): Path<String>,
     headers: HeaderMap,
 ) -> ApiResponseResult {
-    authenticate(&headers, &target)?;
+    authenticate(&state, &headers, &target).await?;
+    if target.starts_with("node:") {
+        state
+            .cache
+            .set(&runner_presence_key(&target), 120, &true)
+            .await?;
+    }
     let job: Option<Job> = sqlx::query_as(
         "UPDATE hosting_release_jobs SET status='running',updated=now() WHERE uuid=(
          SELECT uuid FROM hosting_release_jobs WHERE target=$1 AND (status='queued'
@@ -283,7 +332,7 @@ async fn complete(
     headers: HeaderMap,
     Payload(result): Payload<ResultReport>,
 ) -> ApiResponseResult {
-    authenticate(&headers, &target)?;
+    authenticate(&state, &headers, &target).await?;
     let status = if result.applied { "applied" } else { "failed" };
     sqlx::query("UPDATE hosting_release_jobs SET status=$3,updated=now() WHERE uuid=$1 AND target=$2 AND status='running'")
         .bind(id).bind(target).bind(status).execute(state.database.write()).await?;

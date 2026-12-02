@@ -68,7 +68,7 @@ try {
     Invoke-Git -C $staging ls-files --error-unmatch -- 'frontend/src/pages/admin/nodes/logs/AdminNodeLogs.tsx' `
         'frontend/src/pages/admin/servers/logs/AdminServerLogs.tsx' 'frontend/src/api/server/logs/getCrashes.ts' `
         'backend/src/routes/api/client/servers/_server_/logs/mod.rs' | Out-Null
-    Invoke-Git -C $staging update-index --chmod=+x installer.sh start.sh scripts/outback-update-runner.sh
+    Invoke-Git -C $staging update-index --chmod=+x installer.sh start.sh scripts/outback-update-runner.sh scripts/outback-update-host.sh scripts/setup-outback-updates.sh
     Invoke-Git -C $staging --no-pager diff --cached --stat --stat-count=30
     if ($Preview) { Write-Host 'Preview finished. Nothing was pushed.'; return }
     $answer = Read-Host "Publish the staged files to $repository (type YES to continue)"

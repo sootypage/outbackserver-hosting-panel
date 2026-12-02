@@ -14,7 +14,7 @@ Use a Linux host with Bash, Docker Engine, the Docker Compose plugin, `curl`, `o
    bash installer.sh
    ```
 
-2. Select the components you want. The Discord bot can be installed with the panel, with the panel and node, or added to an existing panel installation with option **6**. The installer saves the configuration in the installation directory’s `.env`. For the panel, choose whether to build from source or use the published image.
+2. Select the components you want. The Discord bot can be installed with the panel, with the panel and node, or added to an existing panel installation with option **6**. The installer saves the configuration in the installation directory’s `.env`. For the panel, choose whether to build from source or use the published image. Choose **Yes** when prompted to enable one-click updates.
 3. Change into the installation directory and start the installed services. The default directory is `~/outbackserver-hosting`.
 
    ```bash
@@ -142,7 +142,13 @@ Use `-Component panel` or `-Component node` to release just one component. If th
 
 Set `OUTBACK_RELEASE_REPOSITORY` to the public GitHub repository in `owner/repository` format. **Admin → Updates** checks for releases tagged `panel-vX.Y.Z`, `wings-vX.Y.Z`, or `db-agent-vX.Y.Z`. The Discord bot appears as its own target when installed as a worker and uses the panel’s released image. Each component release needs a pinned GHCR image reference in its description. The Windows release workflow publishes panel and node releases with those references.
 
-To apply updates from admin, schedule [the update runner](scripts/outback-update-runner.sh) on each Linux Docker host. The runner uses Bash, curl, jq, flock, and Docker Compose.
+If GitHub shows the tag but the panel shows **No newer release**, check that the build completed and that the published release notes include the matching image digest on its own line, without Markdown formatting. For example, panel release notes need a line in the format `ghcr.io/sootypage/outbackserver-hosting-panel-panel@sha256:<64-character digest>`. Use the digest from the build for that tag, then click **Check for updates**.
+
+On an existing installation, run the installer from a release that includes one-click updates and choose **7) Enable one-click updates on an existing installation**. Select the directory that contains your existing `.env`. Run the setup once on each Linux Docker host and restart the panel with `./start.sh panel` if the installer adds credentials. The setup uses systemd for background checks and needs Bash, curl, jq, flock, and Docker Compose. If the installer reports a missing tool, install it and run `./setup-outback-updates.sh` from the installation directory.
+
+In **Admin → Updates**, select **Check for updates** and then **Install update** on the panel, Discord worker, or paired node card. The host checks for queued work approximately every 30 seconds. A separate node host needs to reach its panel over HTTPS. Nodes use the credentials saved when they paired. The Discord worker has its own update target when installed as a separate service.
+
+For a custom deployment, you can still schedule [the update runner](scripts/outback-update-runner.sh) directly.
 
 - Set `OUTBACK_PANEL_URL` and the `OUTBACK_UPDATE_TARGET` shown in Admin. Give each target a separate `OUTBACK_UPDATER_TOKEN` of at least 32 characters. In the panel’s `OUTBACK_UPDATER_TOKENS`, enter matching `target=token` pairs separated by commas.
 - Set `OUTBACK_COMPOSE_SERVICE` and list the files in `OUTBACK_COMPOSE_FILES` in order, separated by `:`. Set `OUTBACK_COMPOSE_PROJECT` to the existing project name when you start the service with `-p`.

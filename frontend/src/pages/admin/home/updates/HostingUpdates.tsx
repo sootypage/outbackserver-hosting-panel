@@ -64,7 +64,13 @@ export default function HostingUpdates() {
                       </Text>
                     </div>
                     <Badge color={busy ? 'blue' : item.release ? 'orange' : 'teal'}>
-                      {busy ? 'Updating' : item.release ? 'Update available' : 'No newer release'}
+                      {item.job?.status === 'queued'
+                        ? 'Queued'
+                        : busy
+                          ? 'Updating'
+                          : item.release
+                            ? 'Update available'
+                            : 'No newer release'}
                     </Badge>
                   </Group>
                   {item.job && (
@@ -93,7 +99,7 @@ export default function HostingUpdates() {
                   )}
                   {canInstall && item.release && !item.runner_configured && (
                     <Text size='sm' c='dimmed'>
-                      Configure the Docker update runner for <Code>{item.target}</Code> to install from here.
+                      Enable one-click updates using installer option 7 on the host for <Code>{item.target}</Code>.
                     </Text>
                   )}
                 </Stack>

@@ -14,7 +14,7 @@ ask() {
   printf '%s' "${answer:-$2}"
 }
 port_ok() { [[ "$1" =~ ^[1-9][0-9]{0,4}$ ]] && (( $1 <= 65535 )); }
-printf 'OutbackServer Hosting installer\n1) Panel and node\n2) Panel only\n3) Node only\n4) Panel, node and Discord bot\n5) Panel and Discord bot\n6) Add the Discord bot to an existing panel installation\n'
+printf 'OutbackServer Hosting installer\n1) Panel and node\n2) Panel only\n3) Node only\n4) Panel, node and Discord bot\n5) Panel and Discord bot\n6) Add the Discord bot to an existing panel installation\n7) Enable one-click updates on an existing installation\n'
 choice=$(ask 'Installation type' 1)
 bot=false
 case "$choice" in
@@ -24,21 +24,43 @@ case "$choice" in
   4) panel=true; node=true; bot=true ;;
   5) panel=true; node=false; bot=true ;;
   6) panel=false; node=false; bot=true ;;
-  *) echo 'Choose a number from 1 to 6.' >&2; exit 2 ;;
+  7) panel=false; node=false ;;
+  *) echo 'Choose a number from 1 to 7.' >&2; exit 2 ;;
 esac
 directory=$(ask 'Installation directory' "$HOME/outbackserver-hosting")
 mkdir -p -- "$directory"
 cd -- "$directory"
-if [[ "$choice" == 6 ]]; then
+if [[ "$choice" == 7 ]]; then
+  [[ -f .env && ( -f panel.compose.yml || -f node.compose.yml ) ]] || {
+    echo 'Choose the directory of an existing OutbackServer installation.' >&2; exit 1;
+  }
+elif [[ "$choice" == 6 ]]; then
   [[ -f .env && -f panel.compose.yml ]] || { echo 'Choose the directory of an existing OutbackServer panel installation.' >&2; exit 1; }
 elif [[ -e .env ]]; then
-  echo 'An installation already exists here. Choose a different directory or select option 6 to add the Discord bot.' >&2
+  echo 'An installation already exists here. Use option 6 to add Discord or option 7 to enable one-click updates.' >&2
   exit 1
 fi
 fetch() { curl --fail --silent --show-error --location --proto '=https' --output "$2" "$base/$1"; }
 pending=$(mktemp -d .install.XXXXXX)
 env_tmp="$pending/.env"
-trap 'rm -f -- "$pending/.env" "$pending/start.sh" "$pending/discord.compose.yml"; rmdir -- "$pending"' EXIT
+trap 'rm -f -- "$pending/.env" "$pending/start.sh" "$pending/discord.compose.yml" "$pending/setup-outback-updates.sh" "$pending/outback-update-host.sh" "$pending/outback-update-runner.sh"; rmdir -- "$pending"' EXIT
+
+install_updater() {
+  local script
+  for script in setup-outback-updates.sh outback-update-host.sh outback-update-runner.sh; do
+    fetch "scripts/$script" "$pending/$script"
+  done
+  for script in setup-outback-updates.sh outback-update-host.sh outback-update-runner.sh; do
+    install -m 0700 "$pending/$script" "$script"
+  done
+}
+
+if [[ "$choice" == 7 ]]; then
+  install_updater
+  ./setup-outback-updates.sh
+  exit
+fi
+
 fetch start.sh "$pending/start.sh"
 chmod +x "$pending/start.sh"
 if [[ "$choice" == 6 ]]; then
@@ -132,6 +154,12 @@ fi
 mv -- "$pending/start.sh" start.sh
 mv -- "$env_tmp" .env
 printf '\nInstalled in %s\nRun ./start.sh to start all installed services. Settings are in .env.\n' "$PWD"
+if [[ "$(ask 'Enable one-click updates from Admin → Updates? (yes/no)' yes)" =~ ^(yes|y)$ ]]; then
+  install_updater
+  if ! ./setup-outback-updates.sh; then
+    echo 'To finish setting up automatic updates after installing the required tools, run ./setup-outback-updates.sh.'
+  fi
+fi
 if $bot; then
   printf 'Use ./start.sh discord bot to start the bot and its panel dependencies.\n'
   if [[ "$choice" == 6 ]]; then
