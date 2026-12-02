@@ -40,6 +40,12 @@ id=$(jq -r '.job.uuid // empty' <<< "$job")
 image=$(jq -er '.job.image' <<< "$job")
 [[ "$image" =~ ^ghcr\.io/[a-z0-9._-]+/[a-z0-9._-]+@sha256:[0-9a-f]{64}$ ]]
 
+progress() {
+  # An older release may not support progress, and the panel may be restarting.
+  call --max-time 4 --connect-timeout 2 --request POST --header 'Content-Type: application/json' \
+    --data "{\"phase\":\"$1\"}" "$endpoint/$id/progress" >/dev/null 2>&1 || true
+}
+
 buffer=$(mktemp "${override}.tmp.XXXXXX")
 backup=$(mktemp "${override}.old.XXXXXX")
 had_override=false
@@ -51,14 +57,20 @@ trap 'rm -f -- "$buffer" "$backup"' EXIT
 printf 'services:\n  %s:\n    image: %s\n' "$OUTBACK_COMPOSE_SERVICE" "$image" > "$buffer"
 
 applied=false
+progress downloading
 if timeout 480 docker pull "$image"; then
   mv -- "$buffer" "$override"
-  if "${compose[@]}" -f "$override" up -d --no-build --no-deps --wait --wait-timeout 120 "$OUTBACK_COMPOSE_SERVICE" &&
-     { [[ "$OUTBACK_UPDATE_TARGET" != panel ]] ||
-       curl --silent --show-error --fail --max-time 5 --retry 12 --retry-delay 5 --retry-all-errors \
-         --retry-max-time 85 "${runner_url%/}/api/public/status" >/dev/null; }; then
-    applied=true
-  else
+  progress restarting
+  if "${compose[@]}" -f "$override" up -d --no-build --no-deps --force-recreate --wait --wait-timeout 120 "$OUTBACK_COMPOSE_SERVICE"; then
+    progress checking
+    if [[ "$OUTBACK_UPDATE_TARGET" != panel ]] ||
+      curl --silent --show-error --fail --max-time 5 --retry 12 --retry-delay 5 --retry-all-errors \
+        --retry-max-time 85 "${runner_url%/}/api/public/status" >/dev/null; then
+      applied=true
+    fi
+  fi
+  if ! $applied; then
+    progress rolling_back
     if $had_override; then
       mv -- "$backup" "$override"
       "${compose[@]}" -f "$override" up -d --no-build --no-deps "$OUTBACK_COMPOSE_SERVICE" || true
@@ -66,6 +78,7 @@ if timeout 480 docker pull "$image"; then
       rm -f -- "$override"
       "${compose[@]}" up -d --no-build --no-deps "$OUTBACK_COMPOSE_SERVICE" || true
     fi
+    progress rolling_back
   fi
 fi
 call --retry 8 --retry-delay 5 --retry-all-errors --request POST --header 'Content-Type: application/json' \

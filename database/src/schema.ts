@@ -189,6 +189,7 @@ export const hostingReleaseJobsTable = pgTable(
     tag: text().notNull(),
     image: text().notNull(),
     status: text().notNull(),
+    phase: text(),
     created: timestamp({ withTimezone: true }).defaultNow().notNull(),
     updated: timestamp({ withTimezone: true }).defaultNow().notNull(),
   },

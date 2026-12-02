@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "762bf5c1-6aef-4d17-a4f4-b9400f50cd47",
+  "prevIds": [
+    "ddc3d523-395e-43c0-a452-a5865e143da9"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "hosting_release_jobs",
+        "phase"
+      ],
+      "writes": [
+        "s|col|public.hosting_release_jobs.phase",
+        "n|col|public.hosting_release_jobs.phase",
+        "e|col|public.hosting_release_jobs.phase"
+      ],
+      "reads": [
+        "n|tbl|public.hosting_release_jobs",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "hosting_release_jobs",
+        "name": "phase",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

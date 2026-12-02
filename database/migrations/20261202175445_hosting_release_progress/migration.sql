@@ -1,0 +1,1 @@
+ALTER TABLE "hosting_release_jobs" ADD COLUMN "phase" text;

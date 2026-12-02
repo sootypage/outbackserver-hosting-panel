@@ -25,6 +25,9 @@ struct Job {
     tag: String,
     image: String,
     status: String,
+    phase: Option<String>,
+    created: chrono::DateTime<chrono::Utc>,
+    updated: chrono::DateTime<chrono::Utc>,
 }
 
 fn error(status: StatusCode, message: &str) -> ApiResponse {
@@ -74,12 +77,16 @@ async fn runner_configured(state: &State, target: &str) -> Result<bool, anyhow::
 }
 
 async fn report(state: &State, force: bool) -> ApiResponseResult {
-    let releases = hosting_releases::latest(state, force).await.map_err(|_| {
-        error(
-            StatusCode::BAD_GATEWAY,
-            "Could not read releases from the configured GitHub repository.",
-        )
-    })?;
+    let (releases, release_error) = match hosting_releases::latest(state, force).await {
+        Ok(releases) => (releases, None),
+        Err(_) => {
+            let message = "Could not read releases from the configured GitHub repository.";
+            if force {
+                return Err(error(StatusCode::BAD_GATEWAY, message));
+            }
+            (Default::default(), Some(message))
+        }
+    };
     let pool = state.database.write();
     let nodes: Vec<(Uuid, String)> = sqlx::query_as("SELECT uuid,name FROM nodes ORDER BY name")
         .fetch_all(pool)
@@ -88,7 +95,7 @@ async fn report(state: &State, force: bool) -> ApiResponseResult {
         sqlx::query_as("SELECT uuid,name FROM database_agent_hosts ORDER BY name")
             .fetch_all(pool)
             .await?;
-    let jobs:Vec<Job>=sqlx::query_as("SELECT DISTINCT ON (target) uuid,target,tag,image,status FROM hosting_release_jobs ORDER BY target,created DESC")
+    let jobs:Vec<Job>=sqlx::query_as("SELECT DISTINCT ON (target) uuid,target,tag,image,status,phase,created,updated FROM hosting_release_jobs ORDER BY target,created DESC")
         .fetch_all(pool).await?;
     let installed:Vec<(String,String)>=sqlx::query_as("SELECT DISTINCT ON (target) target,tag FROM hosting_release_jobs WHERE status='applied' ORDER BY target,updated DESC")
         .fetch_all(pool).await?;
@@ -134,7 +141,7 @@ async fn report(state: &State, force: bool) -> ApiResponseResult {
                 "runner_configured":runner_configured(state, &target).await?,"job":jobs.iter().find(|job|job.target==target)}));
     }
     ApiResponse::new_serialized(
-        json!({"repository":hosting_releases::repository(),"targets":targets}),
+        json!({"repository":hosting_releases::repository(),"targets":targets,"release_error":release_error}),
     )
     .ok()
 }
@@ -310,15 +317,57 @@ async fn claim(
             .await?;
     }
     let job: Option<Job> = sqlx::query_as(
-        "UPDATE hosting_release_jobs SET status='running',updated=now() WHERE uuid=(
+        "UPDATE hosting_release_jobs SET status='running',phase=NULL,updated=now() WHERE uuid=(
          SELECT uuid FROM hosting_release_jobs WHERE target=$1 AND (status='queued'
            OR (status='running' AND updated < now()-interval '15 minutes'))
-         ORDER BY created LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING uuid,target,tag,image,status",
+         ORDER BY created LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING uuid,target,tag,image,status,phase,created,updated",
     )
     .bind(target)
     .fetch_optional(state.database.write())
     .await?;
     ApiResponse::new_serialized(json!({"job":job})).ok()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum UpdatePhase {
+    Downloading,
+    Restarting,
+    Checking,
+    RollingBack,
+}
+
+#[derive(Deserialize)]
+struct UpdateProgress {
+    phase: UpdatePhase,
+}
+
+async fn progress(
+    state: GetState,
+    Path((target, id)): Path<(String, Uuid)>,
+    headers: HeaderMap,
+    Payload(update): Payload<UpdateProgress>,
+) -> ApiResponseResult {
+    authenticate(&state, &headers, &target).await?;
+    let (phase, order) = match update.phase {
+        UpdatePhase::Downloading => ("downloading", 1),
+        UpdatePhase::Restarting => ("restarting", 2),
+        UpdatePhase::Checking => ("checking", 3),
+        UpdatePhase::RollingBack => ("rolling_back", 4),
+    };
+    sqlx::query(
+        "UPDATE hosting_release_jobs SET phase=$3,updated=now()
+        WHERE uuid=$1 AND target=$2 AND status='running'
+          AND CASE phase WHEN 'downloading' THEN 1 WHEN 'restarting' THEN 2
+                         WHEN 'checking' THEN 3 WHEN 'rolling_back' THEN 4 ELSE 0 END < $4",
+    )
+    .bind(id)
+    .bind(target)
+    .bind(phase)
+    .bind(order)
+    .execute(state.database.write())
+    .await?;
+    ApiResponse::new_serialized(json!({})).ok()
 }
 
 #[derive(Deserialize)]
@@ -350,5 +399,6 @@ pub(super) fn runner_router(state: &State) -> OpenApiRouter<State> {
     OpenApiRouter::new()
         .route("/{target}", post(claim))
         .route("/{target}/{id}", post(complete))
+        .route("/{target}/{id}/progress", post(progress))
         .with_state(state.clone())
 }

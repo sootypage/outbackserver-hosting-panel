@@ -148,6 +148,8 @@ On an existing installation, run the installer from a release that includes one-
 
 In **Admin → Updates**, select **Check for updates** and then **Install update** on the panel, Discord worker, or paired node card. The host checks for queued work approximately every 30 seconds. A separate node host needs to reach its panel over HTTPS. Nodes use the credentials saved when they paired. The Discord worker has its own update target when installed as a separate service.
 
+The Updates page shows the deployment stage, elapsed time, and an estimate of the time remaining. The runner restarts the selected service and checks that it comes back. During a panel restart, the page reconnects and reloads after the update succeeds. If you set up the runner before progress reporting was added, run installer option **7** from the newer release once to refresh the host scripts.
+
 For a custom deployment, you can still schedule [the update runner](scripts/outback-update-runner.sh) directly.
 
 - Set `OUTBACK_PANEL_URL` and the `OUTBACK_UPDATE_TARGET` shown in Admin. Give each target a separate `OUTBACK_UPDATER_TOKEN` of at least 32 characters. In the panel’s `OUTBACK_UPDATER_TOKENS`, enter matching `target=token` pairs separated by commas.
